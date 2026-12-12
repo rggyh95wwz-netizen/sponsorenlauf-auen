@@ -48,6 +48,13 @@
   .tile.new::after { content: "NEU"; position: absolute; top: 8px; right: 8px; padding: 4px 10px; border-radius: 999px;
     background: var(--orange); color: #111; font-weight: 800; font-size: clamp(11px, 1.4vmin, 16px); }
   @keyframes in { from { opacity: 0; transform: scale(.85) rotate(-2deg); } to { opacity: 1; transform: none; } }
+  #mosaicCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border-radius: 28px; }
+  .tile { cursor: zoom-in; }
+  .tabs { position: absolute; top: 1.6vmin; right: 1.6vmin; z-index: 3; display: flex; gap: 4px; padding: 4px;
+    border-radius: 999px; background: rgba(15,23,42,.8); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  .tabs button { min-height: 40px; padding: 0 16px; border-radius: 999px; border: none; background: transparent; color: var(--muted);
+    font: inherit; font-size: clamp(13px, 1.5vmin, 17px); font-weight: 700; cursor: pointer; }
+  .tabs button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
   #empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
     gap: 14px; text-align: center; background: var(--panel); border-radius: 28px; padding: 32px; }
   #empty b { font-size: clamp(28px, 5vmin, 60px); }
@@ -104,7 +111,12 @@
     </div>
   </aside>
   <main>
+    <div class="tabs" role="group" aria-label="Ansicht">
+      <button type="button" id="tabCollage" aria-pressed="true">Collage</button>
+      <button type="button" id="tabMosaic" aria-pressed="false">Mosaik</button>
+    </div>
     <div id="collage"></div>
+    <canvas id="mosaicCanvas" class="hidden" aria-label="Foto-Mosaik: alle Fotos ergeben zusammen einen Clown"></canvas>
     <div id="empty" class="hidden">
       <b>Noch keine Fotos</b>
       <span>Drückt beim nächsten Durchgang «Mit Foto» – dann erscheint ihr hier!</span>
@@ -129,6 +141,7 @@
   </form>
 </div>
 
+<script src="mosaic.js"></script>
 <script>
 'use strict';
 const FN_URL  = 'https://soofmsmdcmgqdkehiigc.supabase.co/functions/v1/lap';
@@ -145,6 +158,28 @@ if (new URLSearchParams(location.search).has('reset')) localStorage.removeItem(K
 let code = localStorage.getItem(KEY);
 let lastTotal = null, newestId = null;
 const tiles = new Map();          // id -> { el, img, ts }
+const SWITCH_MS = 45000;          // Collage und Mosaik wechseln sich alle 45 s ab
+let photoList = [], view = 'collage', autoSwitch = true, pauseTimer = 0;
+const lightbox = createLightbox();
+const mosaic = createMosaic($('mosaicCanvas'), { cols: 56, onOpen: (p) => lightbox.open(p, photoList) });
+
+function setView(v) {
+  view = v;
+  const isM = v === 'mosaic';
+  $('collage').classList.toggle('hidden', isM);
+  $('mosaicCanvas').classList.toggle('hidden', !isM);
+  $('tabCollage').setAttribute('aria-pressed', String(!isM));
+  $('tabMosaic').setAttribute('aria-pressed', String(isM));
+  if (isM) { mosaic.layout(); $('empty').classList.add('hidden'); }
+  else { $('empty').classList.toggle('hidden', photoList.length > 0); layout(Math.min(tiles.size, MAX_PHOTOS)); }
+}
+function manualView(v) {
+  setView(v); autoSwitch = false;
+  clearTimeout(pauseTimer); pauseTimer = setTimeout(() => { autoSwitch = true; }, 3 * 60000);  // nach 3 Min. wieder automatisch
+}
+$('tabCollage').addEventListener('click', () => manualView('collage'));
+$('tabMosaic').addEventListener('click', () => manualView('mosaic'));
+setInterval(() => { if (autoSwitch && photoList.length) setView(view === 'collage' ? 'mosaic' : 'collage'); }, SWITCH_MS);
 
 async function api(payload) {
   const r = await fetch(FN_URL, { method: 'POST',
@@ -217,7 +252,9 @@ function layout(count) {
 function renderPhotos(photos) {
   const c = $('collage');
   const list = photos.slice(0, MAX_PHOTOS);
-  $('empty').classList.toggle('hidden', list.length > 0);
+  photoList = list;
+  mosaic.setPhotos(list);
+  $('empty').classList.toggle('hidden', list.length > 0 || view === 'mosaic');
   const keep = new Set(list.map((p) => p.id));
   for (const [id, t] of tiles) if (!keep.has(id)) { t.el.remove(); tiles.delete(id); }
   const now = Date.now();
@@ -230,10 +267,12 @@ function renderPhotos(photos) {
       const time = new Date(p.at).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' });
       cap.textContent = (p.device ? p.device + ' · ' : '') + time;
       el.append(img, cap);
-      t = { el, img, ts: now }; tiles.set(p.id, t);
+      el.addEventListener('click', () => lightbox.open(t.p, photoList));
+      t = { el, img, ts: now, p }; tiles.set(p.id, t);
     } else if (now - t.ts > URL_MAX_AGE) {
       t.img.src = p.url; t.ts = now;       // Link erneuern, bevor er abläuft
     }
+    t.p = p;
     if (c.children[i] !== t.el) c.insertBefore(t.el, c.children[i] || null);
   });
   const first = list[0] ? list[0].id : null;

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0F172A">
+<title>Foto-Mosaik – Sponsorenlauf</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0F172A; color: #F8FAFC; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif; }
+  .hidden { display: none !important; }
+  #mosaic { position: fixed; inset: 0; width: 100vw; height: 100dvh; display: block; }
+  .hud { position: fixed; left: 2vmin; top: 2vmin; display: flex; flex-direction: column; gap: 4px; padding: 14px 20px;
+    border-radius: 20px; background: rgba(15,23,42,.78); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); pointer-events: none; }
+  .hud h1 { margin: 0; font-size: clamp(16px, 2.2vmin, 28px); font-weight: 800; }
+  .hud .big { font-size: clamp(30px, 6vmin, 80px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+  .hud .sub { font-size: clamp(13px, 1.6vmin, 18px); color: #CBD5E1; }
+  .hint { position: fixed; left: 50%; bottom: 2vmin; transform: translateX(-50%); padding: 8px 16px; border-radius: 999px;
+    background: rgba(15,23,42,.78); color: #E2E8F0; font-size: clamp(13px, 1.6vmin, 18px); font-weight: 600; pointer-events: none; }
+  .corner { position: fixed; right: 16px; bottom: 14px; display: flex; gap: 10px; }
+  .corner button { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid #334155; background: rgba(30,41,59,.85);
+    color: #F8FAFC; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 10; background: #0F172A; }
+  .panel { background: #1E293B; border-radius: 24px; padding: 28px; width: min(520px, 100%); display: flex; flex-direction: column; gap: 16px; }
+  .panel h2 { margin: 0; font-size: 26px; } .panel p { margin: 0; color: #CBD5E1; line-height: 1.4; }
+  .panel label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+  .panel input { font: inherit; font-size: 20px; padding: 12px 14px; border-radius: 12px; border: 1px solid #334155; background: #0B1220; color: #F8FAFC; }
+  .btn { min-height: 48px; border-radius: 12px; border: none; background: #3B82F6; color: #fff; font: inherit; font-weight: 700; font-size: 17px; cursor: pointer; }
+  .err { color: #FCA5A5 !important; font-weight: 600; }
+</style>
+</head>
+<body>
+<canvas id="mosaic" class="hidden" aria-label="Foto-Mosaik aller Läuferinnen und Läufer, zusammen ergeben sie einen Clown"></canvas>
+<div class="hud hidden" id="hud">
+  <h1 id="eventName">Sponsorenlauf</h1>
+  <div class="big" id="total">0</div>
+  <div class="sub" id="sub">Runden · 0 Fotos</div>
+</div>
+<div class="hint hidden" id="hint">Tippe auf ein Mini-Foto, um es gross zu sehen</div>
+<div class="corner"><button id="fsBtn" type="button">Vollbild</button></div>
+
+<div id="setup" class="overlay hidden">
+  <form class="panel" id="setupForm" autocomplete="off">
+    <h2>Foto-Mosaik</h2>
+    <p>Alle Fotos zusammen ergeben einen grossen Clown. Den Anlass-Code habt ihr vom Organisationsteam.</p>
+    <label>Anlass-Code<input id="sCode" required placeholder="KISPI-XXXX-XXXX" autocapitalize="characters" spellcheck="false"></label>
+    <p id="setupErr" class="err hidden"></p>
+    <button class="btn" type="submit" id="setupBtn">Anzeigen</button>
+  </form>
+</div>
+
+<script src="mosaic.js"></script>
+<script>
+'use strict';
+const FN_URL  = 'https://soofmsmdcmgqdkehiigc.supabase.co/functions/v1/lap';
+const API_KEY = 'sb_publishable_FasBN-zjBdJjY346hEGI3A_Mz2rY8iz';
+const KEY = 'rz.wall.code.v1';             // gleicher Code-Speicher wie die Motivationswand
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => Number(n || 0).toLocaleString('de-CH');
+if (new URLSearchParams(location.search).has('reset')) localStorage.removeItem(KEY);
+let code = localStorage.getItem(KEY), photos = [];
+
+async function api(payload) {
+  const r = await fetch(FN_URL, { method: 'POST', headers: { 'content-type': 'application/json', 'apikey': API_KEY }, body: JSON.stringify(payload) });
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) { const e = new Error(j.error || r.status); e.status = r.status; throw e; }
+  return j;
+}
+
+const lightbox = createLightbox();
+const mosaic = createMosaic($('mosaic'), { cols: Math.round(Math.max(40, Math.min(80, innerWidth / 24))), onOpen: (p) => lightbox.open(p, photos) });
+
+async function refresh() {
+  try {
+    const j = await api({ action: 'gallery', secret: code, limit: 200 });
+    photos = j.photos || [];
+    const s = j.state || {};
+    if (s.name) $('eventName').textContent = s.name;
+    $('total').textContent = fmt(s.total);
+    $('sub').textContent = `Runden · ${fmt(s.photos)} Fotos im Mosaik`;
+    $('hint').classList.toggle('hidden', !photos.length);
+    mosaic.setPhotos(photos);
+  } catch (e) {
+    if (e.status === 401) { localStorage.removeItem(KEY); location.reload(); }
+  }
+}
+
+function start() {
+  $('setup').classList.add('hidden');
+  ['mosaic', 'hud'].forEach((x) => $(x).classList.remove('hidden'));
+  mosaic.layout();
+  refresh(); setInterval(refresh, 20000);
+}
+$('fsBtn').addEventListener('click', () => { const el = document.documentElement; (el.requestFullscreen || el.webkitRequestFullscreen || function () {}).call(el); });
+document.addEventListener('fullscreenchange', () => $('fsBtn').classList.toggle('hidden', !!document.fullscreenElement));
+$('setupForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const c = $('sCode').value.trim().toUpperCase();
+  try { await api({ action: 'state', secret: c }); code = c; localStorage.setItem(KEY, c); start(); }
+  catch (ex) { $('setupErr').textContent = ex.status === 401 ? 'Dieser Anlass-Code ist ungültig.' : 'Keine Verbindung. Bitte Internet prüfen.'; $('setupErr').classList.remove('hidden'); }
+});
+if (code) start(); else $('setup').classList.remove('hidden');
+</script>
+</body>
+</html>

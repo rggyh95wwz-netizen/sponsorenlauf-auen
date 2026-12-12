@@ -77,8 +77,10 @@
     min-height: 48px; padding: 0 16px; border-radius: 999px; border: 2px solid rgba(255,255,255,.85);
     background: rgba(17,24,39,.55); color: #fff; font-size: 17px; font-weight: 700; cursor: pointer;
     -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
-  #classPick { border-radius: 28px; background: #fff; border: 3px solid var(--blue); padding: 1.6vmin 2vmin;
-    display: flex; flex-direction: column; gap: 1.2vmin; min-height: 0; }
+  #klassBox .panel { width: min(760px, 100%); }
+  #klassBox .cp-grid { grid-auto-rows: 84px; }
+  #koNone { align-self: flex-start; }
+  #menuBtn { cursor: pointer; font: inherit; font-size: 15px; font-weight: 700; color: var(--ink); min-height: 48px; }
   .cp-head { display: flex; align-items: center; gap: 16px; }
   .cp-head b { font-size: clamp(22px, 3.4vmin, 38px); font-weight: 800; }
   .cp-head span { flex: 1; font-size: clamp(14px, 1.8vmin, 19px); color: var(--muted); }
@@ -152,6 +154,9 @@
     </div>
     <div class="head-right">
       <div id="netChip" class="chip"><span class="dot"></span><span id="netText">Verbinde …</span></div>
+      <button id="menuBtn" class="chip" type="button" aria-label="Menü öffnen (Admin-Code nötig)">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>Menü
+      </button>
       <button id="gear" aria-label="Admin-Menü (gedrückt halten)">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4B5563" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       </button>
@@ -201,10 +206,6 @@
       <span class="t"><b>Mit Foto</b><span id="yesSub">Runde zählen + Foto</span></span>
     </button>
   </div>
-  <div id="classPick" class="hidden" role="group" aria-label="Klasse wählen">
-    <div class="cp-head"><b>Welche Klasse?</b><span id="cpSub">Tippe auf deine Klasse</span><button type="button" id="cpCancel">Abbrechen</button></div>
-    <div class="cp-grid" id="cpGrid"></div>
-  </div>
   <div id="prompt" class="hidden" role="status">
     <b>Bitte in die Kamera schauen</b><span>Das Foto kommt gleich …</span>
   </div>
@@ -236,6 +237,16 @@
   </form>
 </div>
 
+<!-- ================= Klasse dieses Postens ================= -->
+<div id="klassBox" class="overlay hidden">
+  <div class="panel">
+    <h2>Welche Klasse läuft an diesem Posten?</h2>
+    <p id="koSub">Alle Runden werden dieser Klasse zugeordnet. Wechseln: Zahnrad → PIN → «Klasse wechseln».</p>
+    <div class="cp-grid" id="koGrid"></div>
+    <button class="btn" id="koNone" type="button">Ohne Klasse zählen</button>
+  </div>
+</div>
+
 <!-- ================= PIN ================= -->
 <div id="pinBox" class="overlay hidden">
   <div class="panel" style="width: min(380px, 100%)">
@@ -263,6 +274,7 @@
       <button class="btn" id="aSaveName" type="button">Name speichern</button>
       <button class="btn" id="aSyncNow" type="button">Jetzt abgleichen</button>
       <button class="btn" id="aCamRestart" type="button">Kamera testen</button>
+      <button class="btn" id="aKlasse" type="button">Klasse wechseln</button>
       <button class="btn primary" id="aScreens" type="button">Bildschirm wechseln</button>
     </div>
     <p id="aWarn" class="err hidden"></p>
@@ -345,6 +357,7 @@ function applyState(s) {
   server = s;
   try { localStorage.setItem(STATE_KEY, JSON.stringify(s)); } catch (e) {}
   lastSync = new Date();
+  if (!klassAsked && cfg && (s.classes || []).length && !$('app').classList.contains('hidden')) askStationClass();
   setOnline(true);
   render();
 }
@@ -421,7 +434,7 @@ function render() {
   $('amount').textContent = 'CHF ' + fmt(Math.round(total * chf));
   $('chfText').textContent = `gesammelt fürs Kispi (CHF ${fmt(chf)} pro Runde)`;
   const dev = (server.device_total || 0) + pending;
-  $('subline').textContent = cfg ? cfg.device : '';
+  $('subline').textContent = cfg ? cfg.device + (stationKlasse ? ' · Klasse ' + stationKlasse : '') : '';
   $('devLine').textContent = `Dieser Posten: ${fmt(dev)} Runden`;
   setOnline(online);
   $('aPending').textContent = String(pending);
@@ -548,48 +561,51 @@ const MAX_RETAKES = 3;      // damit niemand den Posten blockiert
 let reviewBlob = null, reviewTimer = null, retakes = 0, flowId = 0;
 
 function showOnly(id) {
-  ['buttons', 'classPick', 'prompt', 'review', 'confirm'].forEach((x) => $(x).classList.toggle('hidden', x !== id));
+  ['buttons', 'prompt', 'review', 'confirm'].forEach((x) => $(x).classList.toggle('hidden', x !== id));
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Klasse: wird bei jeder Runde gewählt (falls im Menü Klassen hinterlegt sind)
-const CLASS_TIMEOUT_S = 12;          // niemand wählt? Dann Runde ohne Klasse zählen
-let curKlasse = null, lastKlasse = null, classTimer = null;
+// Klasse: wird beim Öffnen des Rundenzählers einmal pro Posten gewählt und gilt für alle Runden
+const CLASS_AUTO_S = 45;             // niemand wählt? Dann zuletzt gewählte Klasse übernehmen
+let curKlasse = null, stationKlasse = null, lastKlasse = null, klassAsked = false, klassTimer = null;
 try { lastKlasse = localStorage.getItem('rz.lastKlasse'); } catch (e) {}
 
-function pickClass() {
-  return new Promise((resolve) => {
-    const classes = (server.classes || []);
-    if (!classes.length) return resolve(null);
-    const grid = $('cpGrid'); grid.textContent = '';
-    const done = (k) => { clearInterval(classTimer); resolve(k); };
-    classes.forEach((k) => {
-      const b = document.createElement('button'); b.type = 'button'; b.textContent = k;
-      if (k === lastKlasse) b.classList.add('last');
-      b.addEventListener('click', () => { beep(990); lastKlasse = k; try { localStorage.setItem('rz.lastKlasse', k); } catch (e) {} done(k); });
-      grid.appendChild(b);
-    });
-    $('cpCancel').onclick = () => done(undefined);
-    let left = CLASS_TIMEOUT_S;
-    $('cpSub').textContent = 'Tippe auf deine Klasse';
-    showOnly('classPick');
-    clearInterval(classTimer);
-    classTimer = setInterval(() => {
-      left -= 1;
-      if (left <= 3 && left > 0) $('cpSub').textContent = `Ohne Klasse in ${left} s …`;
-      if (left <= 0) done(null);
-    }, 1000);
+function askStationClass() {
+  const classes = server.classes || [];
+  if (!classes.length) { stationKlasse = null; render(); return; }
+  klassAsked = true;
+  const grid = $('koGrid'); grid.textContent = '';
+  classes.forEach((k) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = k;
+    if (k === lastKlasse) b.classList.add('last');
+    b.addEventListener('click', () => setStationClass(k));
+    grid.appendChild(b);
   });
+  const fallback = classes.includes(lastKlasse) ? lastKlasse : null;
+  let left = CLASS_AUTO_S;
+  const sub = () => $('koSub').textContent = fallback
+    ? `Alle Runden werden dieser Klasse zugeordnet. Ohne Auswahl gilt in ${left} s wieder «${fallback}».`
+    : 'Alle Runden werden dieser Klasse zugeordnet. Wechseln: Zahnrad → PIN → «Klasse wechseln».';
+  sub();
+  clearInterval(klassTimer);
+  klassTimer = setInterval(() => { left -= 1; sub(); if (left <= 0) setStationClass(fallback); }, 1000);
+  $('klassBox').classList.remove('hidden');
 }
+function setStationClass(k) {
+  clearInterval(klassTimer);
+  stationKlasse = k;
+  if (k) { lastKlasse = k; try { localStorage.setItem('rz.lastKlasse', k); } catch (e) {} }
+  $('klassBox').classList.add('hidden');
+  render();
+}
+$('koNone').addEventListener('click', () => setStationClass(null));
 
 async function press(withPhoto) {
-  if (locked || !cfg) return;
+  if (locked || !cfg || !$('klassBox').classList.contains('hidden')) return;
   locked = true;
   keepAwake();
   beep(880);
-  const k = await pickClass();
-  if (k === undefined) { locked = false; showOnly('buttons'); return; }   // abgebrochen: keine Runde
-  curKlasse = k;
+  curKlasse = stationKlasse;
   if (withPhoto) { retakes = 0; photoFlow(); return; }
   commitLap(null, withPhoto);
 }
@@ -693,7 +709,7 @@ $('btnYes').addEventListener('click', () => press(true));
 document.addEventListener('keydown', (e) => {
   if (!$('app').classList.contains('hidden') && $('admin').classList.contains('hidden')
       && $('pinBox').classList.contains('hidden')) {
-    if (!$('classPick').classList.contains('hidden')) return;
+    if (!$('klassBox').classList.contains('hidden')) return;
     if (reviewBlob) {                      // in der Foto-Vorschau: Enter = passt, Leertaste = wiederholen
       if (e.key === 'Enter' || e.key === '1') { e.preventDefault(); acceptPhoto(); }
       if (e.key === ' ' || e.key === '2') { e.preventDefault(); retakePhoto(); }
@@ -763,7 +779,13 @@ function openAdmin() {
 }
 $('aClose').addEventListener('click', () => $('admin').classList.add('hidden'));
 $('aSyncNow').addEventListener('click', () => { backoff = 3000; sync(); });
-const nav = initNav({ button: false, onClassesSaved: (st) => { server.classes = st.classes; try { localStorage.setItem(STATE_KEY, JSON.stringify(server)); } catch (e) {} } });
+const nav = initNav({ button: false, onClassesSaved: (st) => {
+  server.classes = st.classes;
+  try { localStorage.setItem(STATE_KEY, JSON.stringify(server)); } catch (e) {}
+  if (stationKlasse && !st.classes.includes(stationKlasse)) { nav.close(); askStationClass(); }
+} });
+$('menuBtn').addEventListener('click', () => nav.open());
+$('aKlasse').addEventListener('click', () => { $('admin').classList.add('hidden'); askStationClass(); });
 $('aScreens').addEventListener('click', () => { $('admin').classList.add('hidden'); nav.open(); });
 $('aCamRestart').addEventListener('click', async () => {
   $('admin').classList.add('hidden');
@@ -799,6 +821,7 @@ async function start() {
   pending = await qCount().catch(() => 0);
   render();
   showLive();
+  if ((server.classes || []).length) askStationClass();
   loadMini();
   setInterval(loadMini, 30000);
   keepAwake();

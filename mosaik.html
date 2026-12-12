@@ -68,7 +68,7 @@ async function api(payload) {
 }
 
 const lightbox = createLightbox();
-const mosaic = createMosaic($('mosaic'), { cols: Math.round(Math.max(40, Math.min(80, innerWidth / 24))), onOpen: (p) => lightbox.open(p, photos) });
+const mosaic = createMosaic($('mosaic'), { cols: Math.round(Math.max(32, Math.min(56, innerWidth / 30))), onOpen: (p) => lightbox.open(p, photos) });
 
 async function refresh() {
   try {

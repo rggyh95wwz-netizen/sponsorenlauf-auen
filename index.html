@@ -61,10 +61,7 @@
   .tag { position: absolute; left: 12px; bottom: 12px; background: var(--ink); color: #fff; font-size: 15px;
     font-weight: 700; padding: 6px 10px; border-radius: 8px; }
   .devline { margin: 0; font-size: 15px; color: var(--muted); }
-  .mini { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-auto-rows: 1fr; gap: 6px; padding: 6px; background: #E5E7EB; }
-  .mini img { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; display: block; animation: fadein .6s ease-out both; }
-  @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+  .mini { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .mini-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
     gap: 6px; padding: 20px; text-align: center; color: #1E3A8A; font-size: 18px; font-weight: 700; background: #DBE4F3; }
   .mini-empty span { font-size: 15px; font-weight: 500; color: #374151; }
@@ -166,7 +163,7 @@
     <section class="card photo">
       <p class="label" id="photoLabel">Wer schon gelaufen ist</p>
       <div class="frame" id="frame">
-        <div class="mini hidden" id="mini"></div>
+        <canvas class="mini hidden" id="mini" aria-label="Foto-Mosaik aller Läuferinnen und Läufer"></canvas>
         <div class="mini-empty" id="miniEmpty">Noch keine Fotos<span>Drück «Mit Foto» und sei die oder der Erste!</span></div>
         <video id="video" class="hidden" playsinline muted autoplay></video>
         <img id="shot" class="hidden" alt="Foto der letzten Runde">
@@ -260,6 +257,7 @@
   </div>
 </div>
 
+<script src="mosaic.js"></script>
 <script>
 'use strict';
 // ====== Konfiguration (Supabase-Projekt «sponsorenlauf-kispi») ======
@@ -421,9 +419,10 @@ function showLive() {
   $('photoLabel').textContent = 'Wer schon gelaufen ist';
   $('frame').classList.remove('nophoto');
   ['shot', 'frameTag', 'frameMsg', 'video'].forEach((x) => $(x).classList.add('hidden'));
-  const has = $('mini').children.length > 0;
+  const has = miniCount > 0;
   $('mini').classList.toggle('hidden', !has);
   $('miniEmpty').classList.toggle('hidden', has);
+  if (has && miniMosaic) miniMosaic.layout();
 }
 function showCamera() {
   $('photoLabel').textContent = 'Kamera';
@@ -432,22 +431,17 @@ function showCamera() {
   $('video').classList.remove('hidden');
 }
 
-// Mini-Collage: die neuesten Fotos aller Posten, alle 30 s aktualisiert
-const miniTiles = new Map();   // id -> { img, ts }
+// Mini-Mosaik: die Fotos aller Posten ergeben zusammen den Clown (alle 30 s aktualisiert).
+// Auf dem iPad nicht antippbar, damit der Posten frei bleibt.
+let miniMosaic = null, miniCount = 0;
 async function loadMini() {
   if (!cfg) return;
   try {
-    const j = await api({ action: 'gallery', secret: cfg.secret, limit: 9 });
-    const box = $('mini'), now = Date.now(), list = j.photos || [];
-    const keep = new Set(list.map((p) => p.id));
-    for (const [id, t] of miniTiles) if (!keep.has(id)) { t.img.remove(); miniTiles.delete(id); }
-    list.forEach((p, i) => {
-      let t = miniTiles.get(p.id);
-      if (!t) { const img = document.createElement('img'); img.alt = ''; img.src = p.url; t = { img, ts: now }; miniTiles.set(p.id, t); }
-      else if (now - t.ts > 40 * 60000) { t.img.src = p.url; t.ts = now; }
-      if (box.children[i] !== t.img) box.insertBefore(t.img, box.children[i] || null);
-    });
-    box.style.gridTemplateColumns = 'repeat(' + (list.length <= 1 ? 1 : list.length <= 4 ? 2 : 3) + ', minmax(0, 1fr))';
+    const j = await api({ action: 'gallery', secret: cfg.secret, limit: 80 });
+    const list = j.photos || [];
+    miniCount = list.length;
+    if (!miniMosaic) miniMosaic = createMosaic($('mini'), { cols: 22 });
+    miniMosaic.setPhotos(list);
     if (!locked) showLive();
   } catch (e) {}
 }

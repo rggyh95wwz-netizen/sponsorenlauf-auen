@@ -161,7 +161,7 @@ const tiles = new Map();          // id -> { el, img, ts }
 const SWITCH_MS = 45000;          // Collage und Mosaik wechseln sich alle 45 s ab
 let photoList = [], view = 'collage', autoSwitch = true, pauseTimer = 0;
 const lightbox = createLightbox();
-const mosaic = createMosaic($('mosaicCanvas'), { cols: 56, onOpen: (p) => lightbox.open(p, photoList) });
+const mosaic = createMosaic($('mosaicCanvas'), { cols: 44, onOpen: (p) => lightbox.open(p, photoList) });
 
 function setView(v) {
   view = v;

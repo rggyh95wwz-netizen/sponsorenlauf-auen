@@ -3,10 +3,10 @@
 'use strict';
 
 (function () {
-  const TINT = 0.6;          // wie stark die Fotos eingefärbt werden (0 = gar nicht, 1 = nur Farbe)
+  const TINT = 0.35;         // Standard: wie stark die Fotos eingefärbt werden (0 = gar nicht, 1 = nur Farbe)
 
   function createMosaic(canvas, opts) {
-    const o = Object.assign({ motif: 'mosaik-motiv.png', cols: 64, onOpen: null }, opts || {});
+    const o = Object.assign({ motif: 'mosaik-motiv.png', cols: 64, onOpen: null, tint: TINT }, opts || {});
     const ctx = canvas.getContext('2d');
     const photos = new Map();          // id -> { p, img, lum, ok }
     let motif = null, cells = [], cellPhoto = [], cols = o.cols, rows = 36, cw = 10, ch = 10, raf = 0, hover = -1;
@@ -81,12 +81,12 @@
         const ar = w / h; let sw = s, sh = s;
         if (ar > 1) sh = s / ar; else sw = s * ar;
         ctx.drawImage(img, sx + (s - sw) / 2, sy + (s - sh) / 2, sw, sh, x0, y0, w, h);
-        ctx.fillStyle = `rgba(${c.r},${c.g},${c.b},${TINT})`;
+        ctx.fillStyle = `rgba(${c.r},${c.g},${c.b},${o.tint})`;
       } else {
         ctx.fillStyle = `rgb(${c.r},${c.g},${c.b})`;
       }
       ctx.fillRect(x0, y0, w, h);
-      if (i === hover && ph) {
+      if (i === hover && ph && o.onOpen) {
         ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, cw / 8);
         ctx.strokeRect(x0 + 1, y0 + 1, w - 2, h - 2);
       }
@@ -147,7 +147,7 @@
       const i = cellAt(ev);
       if (i === hover) return;
       const old = hover; hover = i;
-      canvas.style.cursor = i >= 0 && cellPhoto[i] ? 'zoom-in' : 'default';
+      canvas.style.cursor = o.onOpen && i >= 0 && cellPhoto[i] ? 'zoom-in' : 'default';
       if (old >= 0) drawCell(old);
       if (i >= 0) drawCell(i);
     });

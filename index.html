@@ -61,6 +61,26 @@
   .tag { position: absolute; left: 12px; bottom: 12px; background: var(--ink); color: #fff; font-size: 15px;
     font-weight: 700; padding: 6px 10px; border-radius: 8px; }
   .devline { margin: 0; font-size: 15px; color: var(--muted); }
+  .countdown { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(17,24,39,.18); color: rgba(255,255,255,.92); font-size: clamp(120px, 26vmin, 300px);
+    font-weight: 800; text-shadow: 0 4px 24px rgba(0,0,0,.45); pointer-events: none; }
+  .countdown span { animation: pop .9s ease-out both; }
+  @keyframes pop { from { transform: scale(1.5); opacity: 0; } 30% { opacity: 1; } to { transform: scale(1); opacity: .9; } }
+  .flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+  .flash.go { animation: flash .35s ease-out; }
+  @keyframes flash { from { opacity: .9; } to { opacity: 0; } }
+  .retake { position: absolute; right: 12px; top: 12px; display: flex; align-items: center; gap: 8px;
+    min-height: 48px; padding: 0 16px; border-radius: 999px; border: 2px solid rgba(255,255,255,.85);
+    background: rgba(17,24,39,.55); color: #fff; font-size: 17px; font-weight: 700; cursor: pointer;
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  #prompt { border-radius: 28px; background: #374151; color: #fff; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 8px; }
+  #prompt b { font-size: clamp(34px, 6vmin, 68px); line-height: 1; font-weight: 800; }
+  #prompt span { font-size: clamp(15px, 2.1vmin, 22px); }
+  #review { display: grid; grid-template-columns: 2fr 3fr; gap: 2vmin; }
+  #btnRetake { background: #FFFFFF; color: var(--orange); border: 3px solid var(--orange); box-shadow: 0 8px 0 #FED7AA; }
+  #btnAccept { background: var(--green); box-shadow: 0 8px 0 var(--green-d); }
+  #review .t b { font-size: clamp(26px, 4.8vmin, 54px); }
 
   .buttons { display: grid; grid-template-columns: 3fr 2fr; gap: 2vmin; }
   .big { border: none; border-radius: 28px; color: #fff; display: flex; align-items: center; justify-content: center;
@@ -81,7 +101,7 @@
   @media (orientation: portrait) {
     #app { grid-template-rows: auto 1fr minmax(260px, 30vh); }
     .middle { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-    .buttons { grid-template-columns: 1fr; }
+    .buttons, #review { grid-template-columns: 1fr; }
   }
 
   /* ---------- Overlays (Einrichtung, Admin) ---------- */
@@ -143,6 +163,12 @@
         <img id="shot" class="hidden" alt="Foto der letzten Runde">
         <div class="msg hidden" id="frameMsg"></div>
         <span class="tag hidden" id="frameTag"></span>
+        <div class="countdown hidden" id="countdown"></div>
+        <div class="flash" id="flash"></div>
+        <button class="retake hidden" id="retakeOverlay" type="button">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+          Foto wiederholen
+        </button>
       </div>
       <p class="devline" id="devLine">Dieser Posten: 0 Runden</p>
     </section>
@@ -156,6 +182,19 @@
     <button class="big" id="btnYes">
       <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
       <span class="t"><b>Mit Foto</b><span id="yesSub">Runde zählen + Foto</span></span>
+    </button>
+  </div>
+  <div id="prompt" class="hidden" role="status">
+    <b>Bitte in die Kamera schauen</b><span>Das Foto kommt gleich …</span>
+  </div>
+  <div id="review" class="hidden">
+    <button class="big" id="btnRetake" type="button">
+      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 4v6h6"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+      <span class="t"><b>Wiederholen</b><span id="retakeSub">Neues Foto machen</span></span>
+    </button>
+    <button class="big" id="btnAccept" type="button">
+      <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+      <span class="t"><b>Passt so</b><span id="acceptSub">Wird in 6 s gespeichert</span></span>
     </button>
   </div>
   <div id="confirm" class="hidden" role="status">
@@ -456,13 +495,95 @@ async function keepAwake() {
 }
 
 // ====== Runde zählen ======
+const COUNTDOWN_S = 2;      // Sekunden bis zum Foto
+const REVIEW_S = 6;         // so lange kann man «Wiederholen» drücken, danach wird automatisch gespeichert
+const MAX_RETAKES = 3;      // damit niemand den Posten blockiert
+let reviewBlob = null, reviewTimer = null, retakes = 0, flowId = 0;
+
+function showOnly(id) {
+  ['buttons', 'prompt', 'review', 'confirm'].forEach((x) => $(x).classList.toggle('hidden', x !== id));
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 async function press(withPhoto) {
   if (locked || !cfg) return;
   locked = true;
-  beep(withPhoto ? 990 : 880);
   keepAwake();
-  let blob = null;
-  if (withPhoto) blob = await capture();
+  if (withPhoto && camReady) { retakes = 0; photoFlow(); return; }
+  beep(880);
+  commitLap(null, withPhoto);
+}
+
+// Mit Foto: Countdown → Foto → Vorschau mit «Wiederholen» / «Passt so»
+async function photoFlow() {
+  const my = ++flowId;
+  clearInterval(reviewTimer);
+  reviewBlob = null;
+  showLive();
+  $('retakeOverlay').classList.add('hidden');
+  showOnly('prompt');
+  const cd = $('countdown');
+  cd.classList.remove('hidden');
+  for (let n = COUNTDOWN_S; n > 0; n--) {
+    cd.innerHTML = '<span>' + n + '</span>';
+    beep(660);
+    await sleep(1000);
+    if (my !== flowId) return;
+  }
+  cd.classList.add('hidden');
+  const fl = $('flash');
+  fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
+  beep(1320);
+  const blob = await capture();
+  if (my !== flowId) return;
+  if (!blob) { commitLap(null, true); return; }
+  showReview(blob);
+}
+
+function showReview(blob) {
+  reviewBlob = blob;
+  $('photoLabel').textContent = 'Dein Foto';
+  $('video').classList.add('hidden');
+  $('frameMsg').classList.add('hidden');
+  $('frameTag').classList.add('hidden');
+  const old = $('shot').src;
+  $('shot').src = URL.createObjectURL(blob);
+  if (old && old.startsWith('blob:')) URL.revokeObjectURL(old);
+  $('shot').classList.remove('hidden');
+  const canRetake = retakes < MAX_RETAKES;
+  $('retakeOverlay').classList.toggle('hidden', !canRetake);
+  $('btnRetake').disabled = !canRetake;
+  $('btnRetake').style.opacity = canRetake ? '1' : '.45';
+  $('retakeSub').textContent = canRetake ? 'Neues Foto machen' : 'Keine weiteren Versuche';
+  showOnly('review');
+  let left = REVIEW_S;
+  $('acceptSub').textContent = `Wird in ${left} s gespeichert`;
+  clearInterval(reviewTimer);
+  reviewTimer = setInterval(() => {
+    left -= 1;
+    if (left <= 0) { acceptPhoto(); return; }
+    $('acceptSub').textContent = `Wird in ${left} s gespeichert`;
+  }, 1000);
+}
+function retakePhoto() {
+  if (!reviewBlob || retakes >= MAX_RETAKES) return;
+  retakes += 1;
+  photoFlow();
+}
+function acceptPhoto() {
+  if (!reviewBlob) return;
+  clearInterval(reviewTimer);
+  const blob = reviewBlob;
+  reviewBlob = null;
+  $('retakeOverlay').classList.add('hidden');
+  beep(990);
+  commitLap(blob, true);
+}
+$('btnRetake').addEventListener('click', retakePhoto);
+$('retakeOverlay').addEventListener('click', retakePhoto);
+$('btnAccept').addEventListener('click', acceptPhoto);
+
+async function commitLap(blob, withPhoto) {
   const now = new Date();
   const item = { id: crypto.randomUUID(), createdAt: now.toISOString(), blob };
   try { await qAdd(item); } catch (e) {}
@@ -472,13 +593,11 @@ async function press(withPhoto) {
   showResult(blob, time);
   $('confirmSub').textContent = blob ? 'Foto gespeichert'
     : (withPhoto ? 'Kamera nicht bereit – ohne Foto gezählt' : 'Ohne Foto gezählt');
-  $('buttons').classList.add('hidden');
-  $('confirm').classList.remove('hidden');
+  showOnly('confirm');
   sync();
   setTimeout(() => {
     locked = false;
-    $('confirm').classList.add('hidden');
-    $('buttons').classList.remove('hidden');
+    showOnly('buttons');
     showLive();
   }, LOCK_MS);
 }
@@ -488,6 +607,11 @@ $('btnYes').addEventListener('click', () => press(true));
 document.addEventListener('keydown', (e) => {
   if (!$('app').classList.contains('hidden') && $('admin').classList.contains('hidden')
       && $('pinBox').classList.contains('hidden')) {
+    if (reviewBlob) {                      // in der Foto-Vorschau: Enter = passt, Leertaste = wiederholen
+      if (e.key === 'Enter' || e.key === '1') { e.preventDefault(); acceptPhoto(); }
+      if (e.key === ' ' || e.key === '2') { e.preventDefault(); retakePhoto(); }
+      return;
+    }
     if (e.key === 'Enter' || e.key === '1') { e.preventDefault(); press(false); }
     if (e.key === ' ' || e.key === '2') { e.preventDefault(); press(true); }
   }

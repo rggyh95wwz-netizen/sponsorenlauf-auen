@@ -1,0 +1,602 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#F4F6F9">
+<title>Rundenzähler Sponsorenlauf</title>
+<style>
+  :root {
+    --bg: #F4F6F9; --card: #FFFFFF; --ink: #111827; --muted: #4B5563; --line: #D1D5DB;
+    --blue: #1D4ED8; --blue-d: #1E3A8A; --orange: #C2410C; --orange-d: #7C2D12;
+    --green: #15803D; --green-d: #14532D; --warn: #B45309;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+    overflow: hidden; overscroll-behavior: none; -webkit-user-select: none; user-select: none;
+    touch-action: manipulation; }
+  button { font: inherit; touch-action: manipulation; }
+  .hidden { display: none !important; }
+
+  /* ---------- Hauptbildschirm ---------- */
+  #app { height: 100dvh; padding: max(2.2vmin, env(safe-area-inset-top)) 2.6vmin 3vmin;
+    display: grid; grid-template-rows: auto 1fr minmax(150px, 24vh); gap: 2vmin; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 2vmin; }
+  header h1 { margin: 0; font-size: clamp(20px, 3.2vmin, 34px); font-weight: 800; letter-spacing: -0.01em; }
+  header p { margin: 2px 0 0; font-size: clamp(13px, 1.7vmin, 17px); color: var(--muted); }
+  .head-right { display: flex; align-items: center; gap: 12px; }
+  .chip { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 999px;
+    background: var(--card); border: 1px solid var(--line); font-size: 15px; font-weight: 600; white-space: nowrap; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--green); }
+  .chip.off .dot { background: var(--warn); }
+  #gear { width: 48px; height: 48px; border-radius: 12px; border: 1px solid var(--line); background: var(--card);
+    display: flex; align-items: center; justify-content: center; }
+
+  .middle { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 2vmin; min-height: 0; }
+  .card { background: var(--card); border-radius: 24px; padding: 3vmin; min-height: 0; }
+  .stats { display: flex; flex-direction: column; justify-content: space-between; }
+  .label { margin: 0; font-size: clamp(13px, 1.8vmin, 18px); font-weight: 700; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.08em; }
+  #total { margin: 0; font-size: clamp(80px, 19vmin, 220px); font-weight: 800; line-height: 1;
+    letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+  .goalrow { display: flex; justify-content: space-between; font-size: clamp(14px, 1.8vmin, 18px); color: var(--muted); margin-bottom: 10px; }
+  .goalrow b { color: var(--ink); }
+  .bar { height: 24px; background: #E5E7EB; border-radius: 12px; overflow: hidden; }
+  #barfill { height: 100%; width: 0; background: var(--blue); border-radius: 12px; transition: width .4s; }
+  .money { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+  #amount { font-size: clamp(28px, 4.4vmin, 48px); font-weight: 800; color: var(--orange); }
+  .money span:last-child { font-size: clamp(14px, 1.8vmin, 18px); color: var(--muted); }
+
+  .photo { display: flex; flex-direction: column; gap: 12px; }
+  .frame { position: relative; flex: 1 1 auto; min-height: 0; border-radius: 16px; overflow: hidden; background: #DBE4F3; }
+  .frame video, .frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .frame video { transform: scaleX(-1); }
+  .frame .msg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 8px; text-align: center; padding: 16px; color: #1E3A8A; font-size: 17px; font-weight: 600; }
+  .frame.nophoto { background: #EEF0F3; border: 2px dashed #9CA3AF; }
+  .frame.nophoto .msg { color: #374151; }
+  .tag { position: absolute; left: 12px; bottom: 12px; background: var(--ink); color: #fff; font-size: 15px;
+    font-weight: 700; padding: 6px 10px; border-radius: 8px; }
+  .devline { margin: 0; font-size: 15px; color: var(--muted); }
+
+  .buttons { display: grid; grid-template-columns: 3fr 2fr; gap: 2vmin; }
+  .big { border: none; border-radius: 28px; color: #fff; display: flex; align-items: center; justify-content: center;
+    gap: 2.4vmin; padding: 0 2vmin; cursor: pointer; transition: transform .06s; }
+  .big:active { transform: translateY(4px); }
+  .big .t { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; }
+  .big .t b { font-size: clamp(30px, 5.6vmin, 64px); line-height: 1; font-weight: 800; }
+  .big .t span { font-size: clamp(14px, 2vmin, 21px); font-weight: 500; }
+  #btnNo { background: var(--blue); box-shadow: 0 8px 0 var(--blue-d); }
+  #btnYes { background: var(--orange); box-shadow: 0 8px 0 var(--orange-d); }
+  #btnYes .t b { font-size: clamp(26px, 4.8vmin, 54px); }
+  #btnYes:disabled { background: #9CA3AF; box-shadow: 0 8px 0 #6B7280; }
+  #confirm { border-radius: 28px; background: var(--green); box-shadow: 0 8px 0 var(--green-d); color: #fff;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+  #confirm b { font-size: clamp(34px, 6.4vmin, 72px); line-height: 1; font-weight: 800; }
+  #confirm span { font-size: clamp(15px, 2.1vmin, 22px); font-weight: 500; }
+
+  @media (orientation: portrait) {
+    #app { grid-template-rows: auto 1fr minmax(260px, 30vh); }
+    .middle { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    .buttons { grid-template-columns: 1fr; }
+  }
+
+  /* ---------- Overlays (Einrichtung, Admin) ---------- */
+  .overlay { position: fixed; inset: 0; background: rgba(17,24,39,.55); display: flex; align-items: center;
+    justify-content: center; padding: 24px; z-index: 10; -webkit-user-select: text; user-select: text; }
+  .panel { background: var(--card); border-radius: 24px; padding: 28px; width: min(560px, 100%);
+    max-height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 16px; }
+  .panel h2 { margin: 0; font-size: 26px; }
+  .panel p { margin: 0; color: var(--muted); font-size: 16px; line-height: 1.4; }
+  .panel label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 15px; }
+  .panel input { font: inherit; font-size: 20px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; }
+  .btn { min-height: 48px; padding: 0 18px; border-radius: 12px; border: 1px solid var(--line); background: #fff;
+    font-weight: 700; font-size: 16px; cursor: pointer; }
+  .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .btn.danger { color: #B91C1C; border-color: #FCA5A5; }
+  .err { color: #B91C1C !important; font-weight: 600; }
+  .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .keypad button { height: 64px; font-size: 26px; font-weight: 700; border-radius: 14px; border: 1px solid var(--line); background: #F9FAFB; }
+  #pinDots { font-size: 32px; letter-spacing: 12px; text-align: center; min-height: 40px; }
+  dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font-size: 16px; }
+  dt { color: var(--muted); } dd { margin: 0; font-weight: 600; }
+</style>
+</head>
+<body>
+
+<!-- ================= Hauptbildschirm ================= -->
+<main id="app" class="hidden">
+  <header>
+    <div>
+      <h1 id="eventName">Sponsorenlauf für das Kispi</h1>
+      <p id="subline">Posten –</p>
+    </div>
+    <div class="head-right">
+      <div id="netChip" class="chip"><span class="dot"></span><span id="netText">Verbinde …</span></div>
+      <button id="gear" aria-label="Admin-Menü (gedrückt halten)">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4B5563" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="middle">
+    <section class="card stats">
+      <div>
+        <p class="label">Runden gelaufen – alle Posten</p>
+        <p id="total">0</p>
+      </div>
+      <div>
+        <div class="goalrow"><span id="goalText">Ziel: – Runden</span><b id="pctText">0 %</b></div>
+        <div class="bar"><div id="barfill"></div></div>
+      </div>
+      <div class="money"><span id="amount">CHF 0</span><span id="chfText">gesammelt fürs Kispi</span></div>
+    </section>
+
+    <section class="card photo">
+      <p class="label" id="photoLabel">Kamera</p>
+      <div class="frame" id="frame">
+        <video id="video" playsinline muted autoplay></video>
+        <img id="shot" class="hidden" alt="Foto der letzten Runde">
+        <div class="msg hidden" id="frameMsg"></div>
+        <span class="tag hidden" id="frameTag"></span>
+      </div>
+      <p class="devline" id="devLine">Dieser Posten: 0 Runden</p>
+    </section>
+  </div>
+
+  <div class="buttons" id="buttons">
+    <button class="big" id="btnNo">
+      <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="1" y1="1" x2="23" y2="23"/><path d="M21 21H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3m3-3h6l2 3h4a2 2 0 0 1 2 2v9.34m-7.72-2.06a4 4 0 1 1-5.56-5.56"/></svg>
+      <span class="t"><b>Ohne Foto</b><span>Nur die Runde zählen – ohne Bild</span></span>
+    </button>
+    <button class="big" id="btnYes">
+      <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+      <span class="t"><b>Mit Foto</b><span id="yesSub">Runde zählen + Foto</span></span>
+    </button>
+  </div>
+  <div id="confirm" class="hidden" role="status">
+    <b>Gezählt – danke!</b><span id="confirmSub">Ohne Foto gezählt</span>
+  </div>
+</main>
+
+<!-- ================= Einrichtung ================= -->
+<div id="setup" class="overlay hidden">
+  <form class="panel" id="setupForm" autocomplete="off">
+    <h2>iPad einrichten</h2>
+    <p>Einmalig vor dem Lauf. Den Anlass-Code habt ihr vom Organisationsteam.</p>
+    <label>Anlass-Code<input id="sCode" required placeholder="KISPI-XXXX-XXXX" autocapitalize="characters" spellcheck="false"></label>
+    <label>Name dieses Postens<input id="sDevice" required maxlength="40" placeholder="z. B. Posten 1 – Klasse 5a"></label>
+    <label>Admin-PIN (4–6 Ziffern, für das Menü)<input id="sPin" required inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" placeholder="••••"></label>
+    <p id="setupErr" class="err hidden"></p>
+    <div class="row"><button class="btn primary" type="submit" id="setupBtn">Verbinden und starten</button></div>
+  </form>
+</div>
+
+<!-- ================= PIN ================= -->
+<div id="pinBox" class="overlay hidden">
+  <div class="panel" style="width: min(380px, 100%)">
+    <h2>Admin-PIN</h2>
+    <div id="pinDots"></div>
+    <div class="keypad" id="keypad"></div>
+    <div class="row"><button class="btn" id="pinCancel" type="button">Abbrechen</button></div>
+  </div>
+</div>
+
+<!-- ================= Admin ================= -->
+<div id="admin" class="overlay hidden">
+  <div class="panel">
+    <h2>Admin-Menü</h2>
+    <dl>
+      <dt>Posten</dt><dd id="aDevice">–</dd>
+      <dt>Verbindung</dt><dd id="aNet">–</dd>
+      <dt>Warten auf Upload</dt><dd id="aPending">0</dd>
+      <dt>Letzter Abgleich</dt><dd id="aSync">–</dd>
+      <dt>Kamera</dt><dd id="aCam">–</dd>
+      <dt>Fotos (alle Posten)</dt><dd id="aPhotos">–</dd>
+    </dl>
+    <label>Posten umbenennen<input id="aRename" maxlength="40"></label>
+    <div class="row">
+      <button class="btn" id="aSaveName" type="button">Name speichern</button>
+      <button class="btn" id="aSyncNow" type="button">Jetzt abgleichen</button>
+      <button class="btn" id="aCamRestart" type="button">Kamera neu starten</button>
+    </div>
+    <p id="aWarn" class="err hidden"></p>
+    <div class="row">
+      <button class="btn danger" id="aLogout" type="button">Gerät abmelden</button>
+      <button class="btn primary" id="aClose" type="button">Schliessen</button>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+// ====== Konfiguration (Supabase-Projekt «sponsorenlauf-kispi») ======
+const FN_URL  = 'https://soofmsmdcmgqdkehiigc.supabase.co/functions/v1/lap';
+const API_KEY = 'sb_publishable_FasBN-zjBdJjY346hEGI3A_Mz2rY8iz'; // öffentlicher Schlüssel, darf im Code stehen
+const LOCK_MS = 2000;            // Sperre nach jedem Druck
+const POLL_MS = 15000;           // Gesamtstand neu laden
+const CFG_KEY = 'rz.cfg.v1';
+
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => Number(n || 0).toLocaleString('de-CH');
+let cfg = null;
+try { cfg = JSON.parse(localStorage.getItem(CFG_KEY) || 'null'); } catch (e) { cfg = null; }
+
+const STATE_KEY = 'rz.state.v1';
+let server = { name: null, goal: 1000, chf: 0, total: 0, device_total: 0, photos: 0 };
+try { const s = JSON.parse(localStorage.getItem(STATE_KEY) || 'null'); if (s) server = s; } catch (e) {}
+let pending = 0, online = false, lastSync = null, locked = false, camReady = false;
+let stream = null, wakeLock = null, retryTimer = null, backoff = 3000, syncing = false;
+
+// ====== IndexedDB-Warteschlange (Runden bleiben auch offline / nach Neustart erhalten) ======
+let dbp = null;
+function db() {
+  if (!dbp) dbp = new Promise((res, rej) => {
+    const r = indexedDB.open('rundenzaehler', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('queue', { keyPath: 'id' });
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+  return dbp;
+}
+async function tx(mode, fn) {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const t = d.transaction('queue', mode);
+    const out = fn(t.objectStore('queue'));
+    t.oncomplete = () => res(out && out.result !== undefined ? out.result : out);
+    t.onerror = () => rej(t.error);
+  });
+}
+const qAdd = (item) => tx('readwrite', (s) => s.put(item));
+const qDel = (id) => tx('readwrite', (s) => s.delete(id));
+const qAll = () => tx('readonly', (s) => s.getAll());
+const qCount = () => tx('readonly', (s) => s.count());
+
+// ====== Server ======
+async function api(payload) {
+  const r = await fetch(FN_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'apikey': API_KEY },
+    body: JSON.stringify(payload),
+  });
+  let j = {};
+  try { j = await r.json(); } catch (e) {}
+  if (!r.ok) { const err = new Error(j.error || ('HTTP ' + r.status)); err.status = r.status; throw err; }
+  return j;
+}
+function blobToB64(blob) {
+  return new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => res(fr.result);
+    fr.onerror = () => rej(fr.error);
+    fr.readAsDataURL(blob);
+  });
+}
+function applyState(s) {
+  if (!s) return;
+  server = s;
+  try { localStorage.setItem(STATE_KEY, JSON.stringify(s)); } catch (e) {}
+  lastSync = new Date();
+  setOnline(true);
+  render();
+}
+function setOnline(v) {
+  online = v;
+  $('netChip').classList.toggle('off', !v);
+  $('netText').textContent = v
+    ? (pending ? `Online · ${pending} senden …` : 'Online')
+    : (pending ? `Offline · ${pending} warten` : 'Offline');
+}
+function scheduleRetry() {
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(sync, backoff);
+  backoff = Math.min(backoff * 2, 60000);
+}
+
+async function sync() {
+  if (syncing || !cfg) return;
+  syncing = true;
+  try {
+    const items = (await qAll()).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    for (const it of items) {
+      const payload = { action: 'lap', secret: cfg.secret, device: cfg.device,
+        id: it.id, createdAt: it.createdAt, withPhoto: !!it.blob };
+      if (it.blob) payload.image = await blobToB64(it.blob);
+      try {
+        const j = await api(payload);
+        await qDel(it.id);
+        pending = Math.max(0, pending - 1);
+        applyState(j.state);
+        backoff = 3000;
+      } catch (e) {
+        if (e.status === 413 || e.status === 400) {
+          // Foto unbrauchbar: Runde trotzdem zählen, ohne Bild
+          if (it.blob) { it.blob = null; await qAdd(it); continue; }
+          await qDel(it.id); pending = Math.max(0, pending - 1); continue;
+        }
+        if (e.status === 401) { warn('Anlass-Code wird nicht mehr akzeptiert. Bitte Organisationsteam fragen.'); }
+        setOnline(false);
+        scheduleRetry();
+        break;
+      }
+    }
+    if (!items.length) await refresh();
+  } catch (e) {
+    setOnline(false);
+    scheduleRetry();
+  } finally {
+    syncing = false;
+    pending = await qCount();
+    render();
+  }
+}
+async function refresh() {
+  try {
+    const j = await api({ action: 'state', secret: cfg.secret, device: cfg.device });
+    applyState(j.state);
+  } catch (e) {
+    setOnline(false);
+  }
+}
+
+// ====== Anzeige ======
+function render() {
+  const total = (server.total || 0) + pending;
+  const goal = server.goal || 1;
+  const pct = Math.min(100, Math.round((total / goal) * 100));
+  if (server.name) $('eventName').textContent = server.name;
+  $('total').textContent = fmt(total);
+  $('goalText').textContent = `Ziel: ${fmt(goal)} Runden`;
+  $('pctText').textContent = pct + ' %';
+  $('barfill').style.width = pct + '%';
+  const chf = Number(server.chf || 0);
+  $('amount').textContent = 'CHF ' + fmt(Math.round(total * chf));
+  $('chfText').textContent = `gesammelt fürs Kispi (CHF ${fmt(chf)} pro Runde)`;
+  const dev = (server.device_total || 0) + pending;
+  $('subline').textContent = cfg ? cfg.device : '';
+  $('devLine').textContent = `Dieser Posten: ${fmt(dev)} Runden`;
+  setOnline(online);
+  $('aPending').textContent = String(pending);
+  $('aNet').textContent = online ? 'online' : 'offline';
+  $('aSync').textContent = lastSync ? lastSync.toLocaleTimeString('de-CH') : '–';
+  $('aCam').textContent = camReady ? 'bereit' : 'nicht verfügbar';
+  $('aPhotos').textContent = fmt(server.photos);
+  $('btnYes').disabled = !camReady;
+  $('yesSub').textContent = camReady ? 'Runde zählen + Foto' : 'Kamera nicht bereit';
+}
+function showLive() {
+  $('photoLabel').textContent = 'Kamera';
+  $('frame').classList.remove('nophoto');
+  $('shot').classList.add('hidden');
+  $('frameTag').classList.add('hidden');
+  if (camReady) {
+    $('video').classList.remove('hidden');
+    $('frameMsg').classList.add('hidden');
+  } else {
+    $('video').classList.add('hidden');
+    $('frameMsg').textContent = 'Kamera nicht verfügbar – «Ohne Foto» funktioniert trotzdem.';
+    $('frameMsg').classList.remove('hidden');
+  }
+}
+function showResult(blob, time) {
+  $('photoLabel').textContent = 'Letzte Runde';
+  $('video').classList.add('hidden');
+  $('frameTag').textContent = 'Runde ' + $('total').textContent + ' · ' + time;
+  $('frameTag').classList.remove('hidden');
+  if (blob) {
+    const old = $('shot').src;
+    $('shot').src = URL.createObjectURL(blob);
+    if (old && old.startsWith('blob:')) URL.revokeObjectURL(old);
+    $('shot').classList.remove('hidden');
+    $('frameMsg').classList.add('hidden');
+    $('frame').classList.remove('nophoto');
+  } else {
+    $('shot').classList.add('hidden');
+    $('frame').classList.add('nophoto');
+    $('frameMsg').textContent = 'Ohne Foto gezählt – kein Bild gespeichert';
+    $('frameMsg').classList.remove('hidden');
+  }
+}
+
+// ====== Kamera ======
+async function startCamera() {
+  camReady = false;
+  try {
+    if (stream) stream.getTracks().forEach((t) => t.stop());
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false,
+    });
+    const v = $('video');
+    v.srcObject = stream;
+    await v.play().catch(() => {});
+    camReady = true;
+    stream.getVideoTracks()[0].addEventListener('ended', () => { camReady = false; render(); showLive(); });
+  } catch (e) {
+    camReady = false;
+  }
+  render();
+  if (!locked) showLive();
+}
+function capture() {
+  return new Promise((res) => {
+    const v = $('video');
+    if (!camReady || !v.videoWidth) return res(null);
+    const scale = Math.min(1, 1280 / v.videoWidth);
+    const c = document.createElement('canvas');
+    c.width = Math.round(v.videoWidth * scale);
+    c.height = Math.round(v.videoHeight * scale);
+    c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+    c.toBlob((b) => res(b), 'image/jpeg', 0.75);
+  });
+}
+
+// ====== Ton & Bildschirm wach halten ======
+let actx = null;
+function beep(freq) {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = freq; o.type = 'sine';
+    g.gain.setValueAtTime(0.25, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + 0.25);
+    o.connect(g); g.connect(actx.destination);
+    o.start(); o.stop(actx.currentTime + 0.26);
+  } catch (e) {}
+}
+async function keepAwake() {
+  try { if ('wakeLock' in navigator && !wakeLock) {
+    wakeLock = await navigator.wakeLock.request('screen');
+    wakeLock.addEventListener('release', () => { wakeLock = null; });
+  } } catch (e) {}
+}
+
+// ====== Runde zählen ======
+async function press(withPhoto) {
+  if (locked || !cfg) return;
+  locked = true;
+  beep(withPhoto ? 990 : 880);
+  keepAwake();
+  let blob = null;
+  if (withPhoto) blob = await capture();
+  const now = new Date();
+  const item = { id: crypto.randomUUID(), createdAt: now.toISOString(), blob };
+  try { await qAdd(item); } catch (e) {}
+  pending += 1;
+  render();
+  const time = now.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' });
+  showResult(blob, time);
+  $('confirmSub').textContent = blob ? 'Foto gespeichert'
+    : (withPhoto ? 'Kamera nicht bereit – ohne Foto gezählt' : 'Ohne Foto gezählt');
+  $('buttons').classList.add('hidden');
+  $('confirm').classList.remove('hidden');
+  sync();
+  setTimeout(() => {
+    locked = false;
+    $('confirm').classList.add('hidden');
+    $('buttons').classList.remove('hidden');
+    showLive();
+  }, LOCK_MS);
+}
+$('btnNo').addEventListener('click', () => press(false));
+$('btnYes').addEventListener('click', () => press(true));
+// Optional: Bluetooth-Taster, der sich als Tastatur meldet (Enter/1 = ohne Foto, Leertaste/2 = mit Foto)
+document.addEventListener('keydown', (e) => {
+  if (!$('app').classList.contains('hidden') && $('admin').classList.contains('hidden')
+      && $('pinBox').classList.contains('hidden')) {
+    if (e.key === 'Enter' || e.key === '1') { e.preventDefault(); press(false); }
+    if (e.key === ' ' || e.key === '2') { e.preventDefault(); press(true); }
+  }
+});
+
+// ====== Einrichtung ======
+$('setupForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const secret = $('sCode').value.trim().toUpperCase();
+  const device = $('sDevice').value.trim();
+  const pin = $('sPin').value.trim();
+  const err = $('setupErr');
+  err.classList.add('hidden');
+  if (!/^[0-9]{4,6}$/.test(pin)) { err.textContent = 'Die PIN muss 4 bis 6 Ziffern haben.'; err.classList.remove('hidden'); return; }
+  $('setupBtn').disabled = true; $('setupBtn').textContent = 'Prüfe Code …';
+  try {
+    const j = await api({ action: 'state', secret, device });
+    cfg = { secret, device, pin };
+    localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+    applyState(j.state);
+    start();
+  } catch (ex) {
+    err.textContent = ex.status === 401 ? 'Dieser Anlass-Code ist ungültig.'
+      : 'Keine Verbindung zum Server. Bitte Internet prüfen und nochmals versuchen.';
+    err.classList.remove('hidden');
+  } finally {
+    $('setupBtn').disabled = false; $('setupBtn').textContent = 'Verbinden und starten';
+  }
+});
+
+// ====== Admin: Zahnrad 2 Sekunden gedrückt halten, dann PIN ======
+let holdTimer = null, pinEntry = '';
+$('gear').addEventListener('pointerdown', () => { holdTimer = setTimeout(openPin, 2000); });
+['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) =>
+  $('gear').addEventListener(ev, () => clearTimeout(holdTimer)));
+function openPin() { pinEntry = ''; drawPin(); $('pinBox').classList.remove('hidden'); }
+function drawPin() { $('pinDots').textContent = '•'.repeat(pinEntry.length) || ' '; }
+['1','2','3','4','5','6','7','8','9','⌫','0','OK'].forEach((k) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = k;
+  b.addEventListener('click', () => {
+    if (k === '⌫') pinEntry = pinEntry.slice(0, -1);
+    else if (k === 'OK') {
+      if (cfg && pinEntry === cfg.pin) { $('pinBox').classList.add('hidden'); openAdmin(); }
+      else { pinEntry = ''; $('pinDots').textContent = 'Falsch'; return; }
+    } else if (pinEntry.length < 6) pinEntry += k;
+    drawPin();
+  });
+  $('keypad').appendChild(b);
+});
+$('pinCancel').addEventListener('click', () => $('pinBox').classList.add('hidden'));
+
+let logoutArmed = false;
+function openAdmin() {
+  logoutArmed = false;
+  $('aLogout').textContent = 'Gerät abmelden';
+  $('aWarn').classList.add('hidden');
+  $('aDevice').textContent = cfg.device;
+  $('aRename').value = cfg.device;
+  render();
+  $('admin').classList.remove('hidden');
+}
+$('aClose').addEventListener('click', () => $('admin').classList.add('hidden'));
+$('aSyncNow').addEventListener('click', () => { backoff = 3000; sync(); });
+$('aCamRestart').addEventListener('click', startCamera);
+$('aSaveName').addEventListener('click', () => {
+  const n = $('aRename').value.trim();
+  if (!n) return;
+  cfg.device = n; localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+  $('aDevice').textContent = n; refresh(); render();
+});
+$('aLogout').addEventListener('click', () => {
+  if (!logoutArmed) {
+    logoutArmed = true;
+    $('aLogout').textContent = 'Wirklich abmelden? Nochmals tippen';
+    if (pending) { warn(`Achtung: ${pending} Runden sind noch nicht hochgeladen. Sie bleiben auf dem iPad gespeichert und werden nach dem nächsten Einrichten gesendet.`); }
+    return;
+  }
+  localStorage.removeItem(CFG_KEY);
+  localStorage.removeItem(STATE_KEY);
+  location.reload();
+});
+function warn(t) { $('aWarn').textContent = t; $('aWarn').classList.remove('hidden'); }
+
+// ====== Start ======
+async function start() {
+  $('setup').classList.add('hidden');
+  $('app').classList.remove('hidden');
+  pending = await qCount().catch(() => 0);
+  render();
+  showLive();
+  startCamera();
+  keepAwake();
+  sync();
+}
+setInterval(() => { if (cfg && !syncing) sync(); }, POLL_MS);
+window.addEventListener('online', () => { backoff = 3000; sync(); });
+window.addEventListener('offline', () => setOnline(false));
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && cfg) {
+    keepAwake();
+    if (!stream || !stream.active) startCamera();
+    sync();
+  }
+});
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+if (cfg && cfg.secret) start(); else $('setup').classList.remove('hidden');
+</script>
+</body>
+</html>

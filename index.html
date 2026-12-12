@@ -61,6 +61,13 @@
   .tag { position: absolute; left: 12px; bottom: 12px; background: var(--ink); color: #fff; font-size: 15px;
     font-weight: 700; padding: 6px 10px; border-radius: 8px; }
   .devline { margin: 0; font-size: 15px; color: var(--muted); }
+  .mini { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: 1fr; gap: 6px; padding: 6px; background: #E5E7EB; }
+  .mini img { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; display: block; animation: fadein .6s ease-out both; }
+  @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+  .mini-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 6px; padding: 20px; text-align: center; color: #1E3A8A; font-size: 18px; font-weight: 700; background: #DBE4F3; }
+  .mini-empty span { font-size: 15px; font-weight: 500; color: #374151; }
   .countdown { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
     background: rgba(17,24,39,.18); color: rgba(255,255,255,.92); font-size: clamp(120px, 26vmin, 300px);
     font-weight: 800; text-shadow: 0 4px 24px rgba(0,0,0,.45); pointer-events: none; }
@@ -157,9 +164,11 @@
     </section>
 
     <section class="card photo">
-      <p class="label" id="photoLabel">Kamera</p>
+      <p class="label" id="photoLabel">Wer schon gelaufen ist</p>
       <div class="frame" id="frame">
-        <video id="video" playsinline muted autoplay></video>
+        <div class="mini hidden" id="mini"></div>
+        <div class="mini-empty" id="miniEmpty">Noch keine Fotos<span>Drück «Mit Foto» und sei die oder der Erste!</span></div>
+        <video id="video" class="hidden" playsinline muted autoplay></video>
         <img id="shot" class="hidden" alt="Foto der letzten Runde">
         <div class="msg hidden" id="frameMsg"></div>
         <span class="tag hidden" id="frameTag"></span>
@@ -241,7 +250,7 @@
     <div class="row">
       <button class="btn" id="aSaveName" type="button">Name speichern</button>
       <button class="btn" id="aSyncNow" type="button">Jetzt abgleichen</button>
-      <button class="btn" id="aCamRestart" type="button">Kamera neu starten</button>
+      <button class="btn" id="aCamRestart" type="button">Kamera testen</button>
     </div>
     <p id="aWarn" class="err hidden"></p>
     <div class="row">
@@ -403,24 +412,44 @@ function render() {
   $('aPending').textContent = String(pending);
   $('aNet').textContent = online ? 'online' : 'offline';
   $('aSync').textContent = lastSync ? lastSync.toLocaleTimeString('de-CH') : '–';
-  $('aCam').textContent = camReady ? 'bereit' : 'nicht verfügbar';
+  $('aCam').textContent = camReady ? 'läuft' : (camFailed ? 'Fehler – Kamera-Erlaubnis prüfen' : 'aus (startet bei «Mit Foto»)');
   $('aPhotos').textContent = fmt(server.photos);
-  $('btnYes').disabled = !camReady;
-  $('yesSub').textContent = camReady ? 'Runde zählen + Foto' : 'Kamera nicht bereit';
+  $('yesSub').textContent = 'Runde zählen + Foto';
 }
+// Ruhezustand: kleine Collage statt Kamerabild
 function showLive() {
+  $('photoLabel').textContent = 'Wer schon gelaufen ist';
+  $('frame').classList.remove('nophoto');
+  ['shot', 'frameTag', 'frameMsg', 'video'].forEach((x) => $(x).classList.add('hidden'));
+  const has = $('mini').children.length > 0;
+  $('mini').classList.toggle('hidden', !has);
+  $('miniEmpty').classList.toggle('hidden', has);
+}
+function showCamera() {
   $('photoLabel').textContent = 'Kamera';
   $('frame').classList.remove('nophoto');
-  $('shot').classList.add('hidden');
-  $('frameTag').classList.add('hidden');
-  if (camReady) {
-    $('video').classList.remove('hidden');
-    $('frameMsg').classList.add('hidden');
-  } else {
-    $('video').classList.add('hidden');
-    $('frameMsg').textContent = 'Kamera nicht verfügbar – «Ohne Foto» funktioniert trotzdem.';
-    $('frameMsg').classList.remove('hidden');
-  }
+  ['shot', 'frameTag', 'frameMsg', 'mini', 'miniEmpty'].forEach((x) => $(x).classList.add('hidden'));
+  $('video').classList.remove('hidden');
+}
+
+// Mini-Collage: die neuesten Fotos aller Posten, alle 30 s aktualisiert
+const miniTiles = new Map();   // id -> { img, ts }
+async function loadMini() {
+  if (!cfg) return;
+  try {
+    const j = await api({ action: 'gallery', secret: cfg.secret, limit: 9 });
+    const box = $('mini'), now = Date.now(), list = j.photos || [];
+    const keep = new Set(list.map((p) => p.id));
+    for (const [id, t] of miniTiles) if (!keep.has(id)) { t.img.remove(); miniTiles.delete(id); }
+    list.forEach((p, i) => {
+      let t = miniTiles.get(p.id);
+      if (!t) { const img = document.createElement('img'); img.alt = ''; img.src = p.url; t = { img, ts: now }; miniTiles.set(p.id, t); }
+      else if (now - t.ts > 40 * 60000) { t.img.src = p.url; t.ts = now; }
+      if (box.children[i] !== t.img) box.insertBefore(t.img, box.children[i] || null);
+    });
+    box.style.gridTemplateColumns = 'repeat(' + (list.length <= 1 ? 1 : list.length <= 4 ? 2 : 3) + ', minmax(0, 1fr))';
+    if (!locked) showLive();
+  } catch (e) {}
 }
 function showResult(blob, time) {
   $('photoLabel').textContent = 'Letzte Runde';
@@ -443,23 +472,30 @@ function showResult(blob, time) {
 }
 
 // ====== Kamera ======
+// Kamera läuft nur während «Mit Foto» – sonst ist sie aus
+let camFailed = false;
 async function startCamera() {
-  camReady = false;
+  if (camReady && stream && stream.active) return true;
   try {
-    if (stream) stream.getTracks().forEach((t) => t.stop());
     stream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false,
     });
     const v = $('video');
     v.srcObject = stream;
     await v.play().catch(() => {});
-    camReady = true;
-    stream.getVideoTracks()[0].addEventListener('ended', () => { camReady = false; render(); showLive(); });
+    camReady = true; camFailed = false;
+    stream.getVideoTracks()[0].addEventListener('ended', () => { camReady = false; });
   } catch (e) {
-    camReady = false;
+    camReady = false; camFailed = true;
   }
   render();
-  if (!locked) showLive();
+  return camReady;
+}
+function stopCamera() {
+  if (stream) stream.getTracks().forEach((t) => t.stop());
+  stream = null; camReady = false;
+  $('video').srcObject = null;
+  render();
 }
 function capture() {
   return new Promise((res) => {
@@ -509,7 +545,7 @@ async function press(withPhoto) {
   if (locked || !cfg) return;
   locked = true;
   keepAwake();
-  if (withPhoto && camReady) { retakes = 0; photoFlow(); return; }
+  if (withPhoto) { retakes = 0; photoFlow(); return; }
   beep(880);
   commitLap(null, withPhoto);
 }
@@ -519,9 +555,12 @@ async function photoFlow() {
   const my = ++flowId;
   clearInterval(reviewTimer);
   reviewBlob = null;
-  showLive();
   $('retakeOverlay').classList.add('hidden');
   showOnly('prompt');
+  const ok = await startCamera();
+  if (my !== flowId) return;
+  if (!ok) { commitLap(null, true); return; }   // Kamera geht nicht: Runde trotzdem zählen
+  showCamera();
   const cd = $('countdown');
   cd.classList.remove('hidden');
   for (let n = COUNTDOWN_S; n > 0; n--) {
@@ -536,7 +575,7 @@ async function photoFlow() {
   beep(1320);
   const blob = await capture();
   if (my !== flowId) return;
-  if (!blob) { commitLap(null, true); return; }
+  if (!blob) { stopCamera(); commitLap(null, true); return; }
   showReview(blob);
 }
 
@@ -577,6 +616,7 @@ function acceptPhoto() {
   reviewBlob = null;
   $('retakeOverlay').classList.add('hidden');
   beep(990);
+  stopCamera();
   commitLap(blob, true);
 }
 $('btnRetake').addEventListener('click', retakePhoto);
@@ -599,6 +639,7 @@ async function commitLap(blob, withPhoto) {
     locked = false;
     showOnly('buttons');
     showLive();
+    if (blob) loadMini();
   }, LOCK_MS);
 }
 $('btnNo').addEventListener('click', () => press(false));
@@ -676,7 +717,14 @@ function openAdmin() {
 }
 $('aClose').addEventListener('click', () => $('admin').classList.add('hidden'));
 $('aSyncNow').addEventListener('click', () => { backoff = 3000; sync(); });
-$('aCamRestart').addEventListener('click', startCamera);
+$('aCamRestart').addEventListener('click', async () => {
+  $('admin').classList.add('hidden');
+  locked = true;
+  const ok = await startCamera();
+  if (ok) showCamera();
+  render();
+  setTimeout(() => { stopCamera(); locked = false; showLive(); $('admin').classList.remove('hidden'); render(); }, ok ? 3000 : 0);
+});
 $('aSaveName').addEventListener('click', () => {
   const n = $('aRename').value.trim();
   if (!n) return;
@@ -703,7 +751,8 @@ async function start() {
   pending = await qCount().catch(() => 0);
   render();
   showLive();
-  startCamera();
+  loadMini();
+  setInterval(loadMini, 30000);
   keepAwake();
   sync();
 }
@@ -713,7 +762,7 @@ window.addEventListener('offline', () => setOnline(false));
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && cfg) {
     keepAwake();
-    if (!stream || !stream.active) startCamera();
+    loadMini();
     sync();
   }
 });

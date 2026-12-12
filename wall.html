@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0F172A">
+<title>Motivationswand – Sponsorenlauf</title>
+<style>
+  :root { --bg: #0F172A; --panel: #1E293B; --ink: #F8FAFC; --muted: #CBD5E1; --line: #334155;
+    --blue: #3B82F6; --orange: #FB923C; --green: #22C55E; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif; }
+  .hidden { display: none !important; }
+
+  #wall { height: 100dvh; display: grid; grid-template-columns: minmax(320px, 30%) 1fr; gap: 2vmin; padding: 2.4vmin; }
+  aside { background: var(--panel); border-radius: 28px; padding: 3.2vmin; display: flex; flex-direction: column; gap: 2.6vmin; min-height: 0; }
+  h1 { margin: 0; font-size: clamp(22px, 3vmin, 40px); line-height: 1.15; font-weight: 800; }
+  .label { margin: 0; font-size: clamp(13px, 1.6vmin, 18px); font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+  #total { margin: 0; font-size: clamp(80px, 17vmin, 240px); font-weight: 800; line-height: .95; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+  #total.bump { animation: bump .6s ease-out; }
+  @keyframes bump { 30% { transform: scale(1.06); color: var(--orange); } }
+  .bar { height: 26px; background: #0B1220; border-radius: 13px; overflow: hidden; margin-top: 10px; }
+  #barfill { height: 100%; width: 0; border-radius: 13px; background: linear-gradient(90deg, var(--blue), var(--green)); transition: width 1s ease; }
+  .goalrow { display: flex; justify-content: space-between; font-size: clamp(14px, 1.8vmin, 20px); color: var(--muted); }
+  .goalrow b { color: var(--ink); }
+  #amount { font-size: clamp(30px, 5vmin, 64px); font-weight: 800; color: var(--orange); line-height: 1; }
+  #amountSub { font-size: clamp(13px, 1.6vmin, 18px); color: var(--muted); margin-top: 6px; }
+  #next { font-size: clamp(15px, 2vmin, 22px); font-weight: 600; }
+  #next b { color: var(--green); }
+  .ranks { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: hidden; }
+  .rank { display: grid; grid-template-columns: 1.6em 1fr auto; align-items: center; gap: 10px; font-size: clamp(14px, 1.8vmin, 20px); }
+  .rank .n { color: var(--muted); font-weight: 700; }
+  .rank .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rank .v { font-weight: 800; font-variant-numeric: tabular-nums; }
+  .rank .rb { grid-column: 2 / 4; height: 6px; border-radius: 3px; background: #0B1220; overflow: hidden; }
+  .rank .rb i { display: block; height: 100%; background: var(--blue); border-radius: 3px; }
+
+  main { position: relative; min-height: 0; overflow: hidden; border-radius: 28px; }
+  #collage { position: absolute; inset: 0; display: grid; gap: 1.2vmin; padding: 1.2vmin;
+    grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); grid-auto-rows: var(--rowh, 200px); align-content: start; }
+  .tile { position: relative; border-radius: 16px; overflow: hidden; background: var(--panel);
+    box-shadow: 0 6px 18px rgba(0,0,0,.35); animation: in .7s ease-out both; }
+  .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tile .cap { position: absolute; left: 8px; bottom: 8px; padding: 4px 8px; border-radius: 8px;
+    background: rgba(15,23,42,.72); color: #fff; font-size: clamp(11px, 1.3vmin, 15px); font-weight: 600; }
+  .tile.new { outline: 4px solid var(--orange); }
+  .tile.new::after { content: "NEU"; position: absolute; top: 8px; right: 8px; padding: 4px 10px; border-radius: 999px;
+    background: var(--orange); color: #111; font-weight: 800; font-size: clamp(11px, 1.4vmin, 16px); }
+  @keyframes in { from { opacity: 0; transform: scale(.85) rotate(-2deg); } to { opacity: 1; transform: none; } }
+  #empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; text-align: center; background: var(--panel); border-radius: 28px; padding: 32px; }
+  #empty b { font-size: clamp(28px, 5vmin, 60px); }
+  #empty span { font-size: clamp(16px, 2.2vmin, 26px); color: var(--muted); }
+
+  #banner { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none;
+    background: rgba(15,23,42,.55); z-index: 5; }
+  #banner div { background: var(--green); color: #052E16; border-radius: 32px; padding: 4vmin 6vmin; text-align: center;
+    font-weight: 800; font-size: clamp(36px, 8vmin, 110px); line-height: 1.05; animation: in .6s ease-out both; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  #banner small { display: block; font-size: .32em; font-weight: 700; margin-top: 1.4vmin; }
+
+  .corner { position: fixed; right: 16px; bottom: 14px; display: flex; gap: 10px; align-items: center; z-index: 4; }
+  .chip { padding: 6px 12px; border-radius: 999px; background: rgba(30,41,59,.85); color: var(--muted); font-size: 14px; font-weight: 600; }
+  .chip.off { color: #FDBA74; }
+  #fsBtn { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: rgba(30,41,59,.85);
+    color: var(--ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+
+  .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 10; background: var(--bg); }
+  .panel { background: var(--panel); border-radius: 24px; padding: 28px; width: min(520px, 100%); display: flex; flex-direction: column; gap: 16px; }
+  .panel h2 { margin: 0; font-size: 26px; }
+  .panel p { margin: 0; color: var(--muted); line-height: 1.4; }
+  .panel label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+  .panel input { font: inherit; font-size: 20px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: #0B1220; color: var(--ink); }
+  .btn { min-height: 48px; padding: 0 18px; border-radius: 12px; border: none; background: var(--blue); color: #fff; font: inherit; font-weight: 700; font-size: 17px; cursor: pointer; }
+  .err { color: #FCA5A5 !important; font-weight: 600; }
+
+  @media (orientation: portrait) {
+    #wall { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+    .ranks { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div id="wall" class="hidden">
+  <aside>
+    <h1 id="eventName">Sponsorenlauf</h1>
+    <div>
+      <p class="label">Runden – alle zusammen</p>
+      <p id="total">0</p>
+    </div>
+    <div>
+      <div class="goalrow"><span id="goalText">Ziel: –</span><b id="pctText">0 %</b></div>
+      <div class="bar"><div id="barfill"></div></div>
+    </div>
+    <div>
+      <div id="amount">CHF 0</div>
+      <div id="amountSub">gesammelt</div>
+    </div>
+    <div id="next"></div>
+    <div class="ranks" id="ranksBox">
+      <p class="label">Fleissigste Posten</p>
+      <div id="ranks"></div>
+    </div>
+  </aside>
+  <main>
+    <div id="collage"></div>
+    <div id="empty" class="hidden">
+      <b>Noch keine Fotos</b>
+      <span>Drückt beim nächsten Durchgang «Mit Foto» – dann erscheint ihr hier!</span>
+    </div>
+  </main>
+</div>
+
+<div id="banner" class="hidden"><div id="bannerText"></div></div>
+
+<div class="corner">
+  <span class="chip" id="status">Verbinde …</span>
+  <button id="fsBtn" type="button">Vollbild</button>
+</div>
+
+<div id="setup" class="overlay hidden">
+  <form class="panel" id="setupForm" autocomplete="off">
+    <h2>Motivationswand einrichten</h2>
+    <p>Für Beamer oder grossen Bildschirm. Den Anlass-Code habt ihr vom Organisationsteam.</p>
+    <label>Anlass-Code<input id="sCode" required placeholder="KISPI-XXXX-XXXX" autocapitalize="characters" spellcheck="false"></label>
+    <p id="setupErr" class="err hidden"></p>
+    <button class="btn" type="submit" id="setupBtn">Anzeigen</button>
+  </form>
+</div>
+
+<script>
+'use strict';
+const FN_URL  = 'https://soofmsmdcmgqdkehiigc.supabase.co/functions/v1/lap';
+const API_KEY = 'sb_publishable_FasBN-zjBdJjY346hEGI3A_Mz2rY8iz';
+const KEY = 'rz.wall.code.v1';
+const REFRESH_MS = 15000;         // alle 15 s neue Runden und Fotos holen
+const MAX_PHOTOS = 120;           // so viele neueste Fotos höchstens in der Collage
+const URL_MAX_AGE = 40 * 60000;   // signierte Foto-Links gelten 60 Min.; nach 40 Min. erneuern
+const MILESTONE = 100;            // Jubel-Banner alle 100 Runden
+
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => Number(n || 0).toLocaleString('de-CH');
+if (new URLSearchParams(location.search).has('reset')) localStorage.removeItem(KEY);
+let code = localStorage.getItem(KEY);
+let lastTotal = null, newestId = null;
+const tiles = new Map();          // id -> { el, img, ts }
+
+async function api(payload) {
+  const r = await fetch(FN_URL, { method: 'POST',
+    headers: { 'content-type': 'application/json', 'apikey': API_KEY }, body: JSON.stringify(payload) });
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) { const e = new Error(j.error || r.status); e.status = r.status; throw e; }
+  return j;
+}
+
+function renderStats(s, stations) {
+  const total = s.total || 0, goal = s.goal || 1, chf = Number(s.chf || 0);
+  if (s.name) { $('eventName').textContent = s.name; document.title = 'Motivationswand – ' + s.name; }
+  $('total').textContent = fmt(total);
+  if (lastTotal !== null && total > lastTotal) {
+    const t = $('total'); t.classList.remove('bump'); void t.offsetWidth; t.classList.add('bump');
+    const before = Math.floor(lastTotal / MILESTONE), now = Math.floor(total / MILESTONE);
+    if (now > before) celebrate(now * MILESTONE, total >= goal && lastTotal < goal);
+    else if (total >= goal && lastTotal < goal) celebrate(goal, true);
+  }
+  lastTotal = total;
+  const pct = Math.min(100, Math.round(total / goal * 100));
+  $('goalText').textContent = `Ziel: ${fmt(goal)} Runden`;
+  $('pctText').textContent = pct + ' %';
+  $('barfill').style.width = pct + '%';
+  $('amount').textContent = 'CHF ' + fmt(Math.round(total * chf));
+  $('amountSub').textContent = `gesammelt – CHF ${fmt(chf)} pro Runde`;
+  if (total < goal) {
+    const nextMs = Math.min(goal, (Math.floor(total / MILESTONE) + 1) * MILESTONE);
+    $('next').innerHTML = `Noch <b>${fmt(nextMs - total)}</b> Runden bis ${fmt(nextMs)}!`;
+  } else {
+    $('next').innerHTML = `<b>Ziel erreicht!</b> Jede weitere Runde ist ein Bonus.`;
+  }
+  const box = $('ranks'); box.textContent = '';
+  const list = (stations || []).slice(0, 6);
+  const max = list.length ? list[0].runden : 1;
+  list.forEach((st, i) => {
+    const row = document.createElement('div'); row.className = 'rank';
+    const n = document.createElement('span'); n.className = 'n'; n.textContent = (i + 1) + '.';
+    const name = document.createElement('span'); name.className = 'name'; name.textContent = st.posten;
+    const v = document.createElement('span'); v.className = 'v'; v.textContent = fmt(st.runden);
+    const rb = document.createElement('span'); rb.className = 'rb';
+    const fill = document.createElement('i'); fill.style.width = Math.round(st.runden / max * 100) + '%';
+    rb.appendChild(fill); row.append(n, name, v, rb); box.appendChild(row);
+  });
+  $('ranksBox').classList.toggle('hidden', !list.length);
+}
+
+function celebrate(n, goalReached) {
+  $('bannerText').innerHTML = goalReached
+    ? `Ziel erreicht!<small>${fmt(n)} Runden – grossartig!</small>`
+    : `${fmt(n)} Runden!<small>Weiter so – jede Runde hilft!</small>`;
+  $('banner').classList.remove('hidden');
+  setTimeout(() => $('banner').classList.add('hidden'), 6000);
+}
+
+function layout(count) {
+  const box = document.querySelector('main').getBoundingClientRect();
+  const n = Math.max(count, 1), ratio = box.width / Math.max(box.height, 1);
+  // so viele Spalten, dass alle Fotos (ungefähr 4:3) den Platz füllen
+  let cols = Math.max(2, Math.round(Math.sqrt(n * ratio * 0.75)));
+  cols = Math.min(cols, 12);
+  const rows = Math.ceil(n / cols);
+  const gap = Math.min(box.width, box.height) * 0.012;
+  const rowh = Math.max(90, (box.height - gap * (rows + 1)) / rows);
+  const c = $('collage');
+  c.style.setProperty('--cols', cols);
+  c.style.setProperty('--rowh', rowh + 'px');
+}
+
+function renderPhotos(photos) {
+  const c = $('collage');
+  const list = photos.slice(0, MAX_PHOTOS);
+  $('empty').classList.toggle('hidden', list.length > 0);
+  const keep = new Set(list.map((p) => p.id));
+  for (const [id, t] of tiles) if (!keep.has(id)) { t.el.remove(); tiles.delete(id); }
+  const now = Date.now();
+  list.forEach((p, i) => {
+    let t = tiles.get(p.id);
+    if (!t) {
+      const el = document.createElement('div'); el.className = 'tile';
+      const img = document.createElement('img'); img.alt = ''; img.loading = 'lazy'; img.src = p.url;
+      const cap = document.createElement('span'); cap.className = 'cap';
+      const time = new Date(p.at).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' });
+      cap.textContent = (p.device ? p.device + ' · ' : '') + time;
+      el.append(img, cap);
+      t = { el, img, ts: now }; tiles.set(p.id, t);
+    } else if (now - t.ts > URL_MAX_AGE) {
+      t.img.src = p.url; t.ts = now;       // Link erneuern, bevor er abläuft
+    }
+    if (c.children[i] !== t.el) c.insertBefore(t.el, c.children[i] || null);
+  });
+  const first = list[0] ? list[0].id : null;
+  if (first !== newestId) {
+    tiles.forEach((t) => t.el.classList.remove('new'));
+    if (first && newestId !== null) tiles.get(first).el.classList.add('new');
+    newestId = first;
+  }
+  layout(list.length);
+}
+
+async function refresh() {
+  try {
+    const j = await api({ action: 'gallery', secret: code, limit: MAX_PHOTOS });
+    renderStats(j.state || {}, j.stations);
+    renderPhotos(j.photos || []);
+    $('status').textContent = 'Aktualisiert ' + new Date().toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' });
+    $('status').classList.remove('off');
+  } catch (e) {
+    if (e.status === 401) { localStorage.removeItem(KEY); location.reload(); return; }
+    $('status').textContent = 'Offline – versuche erneut …';
+    $('status').classList.add('off');
+  }
+}
+
+let wakeLock = null;
+async function keepAwake() { try { if ('wakeLock' in navigator && !wakeLock) {
+  wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (e) {} }
+
+function start() {
+  $('setup').classList.add('hidden');
+  $('wall').classList.remove('hidden');
+  refresh(); keepAwake();
+  setInterval(refresh, REFRESH_MS);
+  window.addEventListener('resize', () => layout(Math.min(tiles.size, MAX_PHOTOS)));
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); refresh(); } });
+}
+
+$('fsBtn').addEventListener('click', () => {
+  const el = document.documentElement;
+  (el.requestFullscreen || el.webkitRequestFullscreen || function () {}).call(el);
+  keepAwake();
+});
+document.addEventListener('fullscreenchange', () => $('fsBtn').classList.toggle('hidden', !!document.fullscreenElement));
+
+$('setupForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const c = $('sCode').value.trim().toUpperCase();
+  $('setupBtn').disabled = true;
+  try {
+    await api({ action: 'state', secret: c });
+    code = c; localStorage.setItem(KEY, c); start();
+  } catch (ex) {
+    $('setupErr').textContent = ex.status === 401 ? 'Dieser Anlass-Code ist ungültig.' : 'Keine Verbindung. Bitte Internet prüfen.';
+    $('setupErr').classList.remove('hidden');
+  } finally { $('setupBtn').disabled = false; }
+});
+
+if (code) start(); else $('setup').classList.remove('hidden');
+</script>
+</body>
+</html>

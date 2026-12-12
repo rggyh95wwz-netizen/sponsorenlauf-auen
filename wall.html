@@ -50,6 +50,13 @@
   @keyframes in { from { opacity: 0; transform: scale(.85) rotate(-2deg); } to { opacity: 1; transform: none; } }
   #mosaicCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border-radius: 28px; }
   .tile { cursor: zoom-in; }
+  .filter { position: absolute; top: 1.6vmin; left: 1.6vmin; right: 220px; z-index: 3; display: flex; flex-wrap: wrap; gap: 6px; }
+  .filter button { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(148,163,184,.4);
+    background: rgba(15,23,42,.8); color: var(--muted); font: inherit; font-size: clamp(13px, 1.5vmin, 17px); font-weight: 700; cursor: pointer;
+    -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  .filter button[aria-pressed="true"] { background: var(--orange); border-color: var(--orange); color: #111; }
+  .filter.hidden { display: none; }
+  #collage.filtered { padding-top: calc(1.2vmin + 52px); }
   .tabs { position: absolute; top: 1.6vmin; right: 1.6vmin; z-index: 3; display: flex; gap: 4px; padding: 4px;
     border-radius: 999px; background: rgba(15,23,42,.8); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
   .tabs button { min-height: 40px; padding: 0 16px; border-radius: 999px; border: none; background: transparent; color: var(--muted);
@@ -105,12 +112,17 @@
       <div id="amountSub">gesammelt</div>
     </div>
     <div id="next"></div>
+    <div class="ranks" id="classBox">
+      <p class="label">Runden pro Klasse</p>
+      <div id="classRanks"></div>
+    </div>
     <div class="ranks" id="ranksBox">
       <p class="label">Fleissigste Posten</p>
       <div id="ranks"></div>
     </div>
   </aside>
   <main>
+    <div class="filter hidden" id="filter" role="group" aria-label="Fotos nach Klasse filtern"></div>
     <div class="tabs" role="group" aria-label="Ansicht">
       <button type="button" id="tabCollage" aria-pressed="true">Collage</button>
       <button type="button" id="tabMosaic" aria-pressed="false">Mosaik</button>
@@ -142,6 +154,7 @@
 </div>
 
 <script src="mosaic.js"></script>
+<script src="nav.js"></script>
 <script>
 'use strict';
 const FN_URL  = 'https://soofmsmdcmgqdkehiigc.supabase.co/functions/v1/lap';
@@ -156,6 +169,7 @@ const $ = (id) => document.getElementById(id);
 const fmt = (n) => Number(n || 0).toLocaleString('de-CH');
 if (new URLSearchParams(location.search).has('reset')) localStorage.removeItem(KEY);
 let code = localStorage.getItem(KEY);
+try { if (!code) { const c = JSON.parse(localStorage.getItem('rz.cfg.v1') || 'null'); if (c && c.secret) code = c.secret; } } catch (e) {}
 let lastTotal = null, newestId = null;
 const tiles = new Map();          // id -> { el, img, ts }
 const SWITCH_MS = 45000;          // Collage und Mosaik wechseln sich alle 45 s ab
@@ -170,6 +184,7 @@ function setView(v) {
   $('mosaicCanvas').classList.toggle('hidden', !isM);
   $('tabCollage').setAttribute('aria-pressed', String(!isM));
   $('tabMosaic').setAttribute('aria-pressed', String(isM));
+  $('filter').classList.toggle('hidden', isM || !$('filter').children.length);
   if (isM) { mosaic.layout(); $('empty').classList.add('hidden'); }
   else { $('empty').classList.toggle('hidden', photoList.length > 0); layout(Math.min(tiles.size, MAX_PHOTOS)); }
 }
@@ -179,7 +194,7 @@ function manualView(v) {
 }
 $('tabCollage').addEventListener('click', () => manualView('collage'));
 $('tabMosaic').addEventListener('click', () => manualView('mosaic'));
-setInterval(() => { if (autoSwitch && photoList.length) setView(view === 'collage' ? 'mosaic' : 'collage'); }, SWITCH_MS);
+setInterval(() => { if (autoSwitch && !filterKlasse && photoList.length) setView(view === 'collage' ? 'mosaic' : 'collage'); }, SWITCH_MS);
 
 async function api(payload) {
   const r = await fetch(FN_URL, { method: 'POST',
@@ -212,19 +227,48 @@ function renderStats(s, stations) {
   } else {
     $('next').innerHTML = `<b>Ziel erreicht!</b> Jede weitere Runde ist ein Bonus.`;
   }
-  const box = $('ranks'); box.textContent = '';
-  const list = (stations || []).slice(0, 6);
-  const max = list.length ? list[0].runden : 1;
+  drawRanks('ranks', (stations || []).slice(0, 4).map((x) => ({ name: x.posten, v: x.runden })));
+  $('ranksBox').classList.toggle('hidden', !(stations || []).length);
+}
+
+function drawRanks(boxId, list) {
+  const box = $(boxId); box.textContent = '';
+  const max = list.length ? Math.max(...list.map((x) => x.v), 1) : 1;
   list.forEach((st, i) => {
     const row = document.createElement('div'); row.className = 'rank';
     const n = document.createElement('span'); n.className = 'n'; n.textContent = (i + 1) + '.';
-    const name = document.createElement('span'); name.className = 'name'; name.textContent = st.posten;
-    const v = document.createElement('span'); v.className = 'v'; v.textContent = fmt(st.runden);
+    const name = document.createElement('span'); name.className = 'name'; name.textContent = st.name;
+    const v = document.createElement('span'); v.className = 'v'; v.textContent = fmt(st.v);
     const rb = document.createElement('span'); rb.className = 'rb';
-    const fill = document.createElement('i'); fill.style.width = Math.round(st.runden / max * 100) + '%';
+    const fill = document.createElement('i'); fill.style.width = Math.round(st.v / max * 100) + '%';
     rb.appendChild(fill); row.append(n, name, v, rb); box.appendChild(row);
   });
-  $('ranksBox').classList.toggle('hidden', !list.length);
+}
+
+// Klassen: Rangliste + Filterknöpfe für die Collage
+let filterKlasse = null;
+function renderClasses(classStats, classList) {
+  const named = (classStats || []).filter((x) => x.klasse !== '–');
+  drawRanks('classRanks', named.slice(0, 6).map((x) => ({ name: x.klasse, v: x.runden })));
+  $('classBox').classList.toggle('hidden', !named.length);
+  const all = [...new Set([...(classList || []), ...named.map((x) => x.klasse)])];
+  const f = $('filter');
+  const key = all.join('|') + '#' + filterKlasse;
+  if (f.dataset.key === key) return;
+  f.dataset.key = key; f.textContent = '';
+  const mk = (label, k) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+    b.setAttribute('aria-pressed', String(filterKlasse === k));
+    b.addEventListener('click', () => {
+      filterKlasse = k;
+      if (k) { manualView('collage'); }
+      f.dataset.key = ''; refresh();
+    });
+    f.appendChild(b);
+  };
+  if (all.length) { mk('Alle Klassen', null); all.forEach((k) => mk(k, k)); }
+  f.classList.toggle('hidden', !all.length || view !== 'collage');
+  $('collage').classList.toggle('filtered', !!all.length);
 }
 
 function celebrate(n, goalReached) {
@@ -253,8 +297,8 @@ function renderPhotos(photos) {
   const c = $('collage');
   const list = photos.slice(0, MAX_PHOTOS);
   photoList = list;
-  mosaic.setPhotos(list);
   $('empty').classList.toggle('hidden', list.length > 0 || view === 'mosaic');
+  $('empty').querySelector('b').textContent = filterKlasse ? 'Noch keine Fotos von ' + filterKlasse : 'Noch keine Fotos';
   const keep = new Set(list.map((p) => p.id));
   for (const [id, t] of tiles) if (!keep.has(id)) { t.el.remove(); tiles.delete(id); }
   const now = Date.now();
@@ -265,7 +309,7 @@ function renderPhotos(photos) {
       const img = document.createElement('img'); img.alt = ''; img.loading = 'lazy'; img.src = p.url;
       const cap = document.createElement('span'); cap.className = 'cap';
       const time = new Date(p.at).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' });
-      cap.textContent = (p.device ? p.device + ' · ' : '') + time;
+      cap.textContent = (p.klasse ? p.klasse + ' · ' : '') + (p.device ? p.device + ' · ' : '') + time;
       el.append(img, cap);
       el.addEventListener('click', () => lightbox.open(t.p, photoList));
       t = { el, img, ts: now, p }; tiles.set(p.id, t);
@@ -288,7 +332,14 @@ async function refresh() {
   try {
     const j = await api({ action: 'gallery', secret: code, limit: MAX_PHOTOS });
     renderStats(j.state || {}, j.stations);
-    renderPhotos(j.photos || []);
+    renderClasses(j.classes, (j.state || {}).classes);
+    mosaic.setPhotos(j.photos || []);
+    let colPhotos = j.photos || [];
+    if (filterKlasse) {
+      const f = await api({ action: 'gallery', secret: code, limit: MAX_PHOTOS, klasse: filterKlasse });
+      colPhotos = f.photos || [];
+    }
+    renderPhotos(colPhotos);
     $('status').textContent = 'Aktualisiert ' + new Date().toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' });
     $('status').classList.remove('off');
   } catch (e) {
@@ -331,6 +382,7 @@ $('setupForm').addEventListener('submit', async (e) => {
   } finally { $('setupBtn').disabled = false; }
 });
 
+initNav();
 if (code) start(); else $('setup').classList.remove('hidden');
 </script>
 </body>

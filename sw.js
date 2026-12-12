@@ -1,7 +1,7 @@
 // Service Worker: hält die App offline verfügbar (z. B. wenn die Seite ohne Netz neu geladen wird).
 // Strategie: zuerst Netz (damit Updates ankommen), sonst die gespeicherte Version.
-const CACHE = 'rundenzaehler-v3';
-const FILES = ['./', './index.html', './wall.html', './mosaik.html', './mosaic.js', './mosaik-motiv.png', './sw.js'];
+const CACHE = 'rundenzaehler-v4';
+const FILES = ['./', './index.html', './wall.html', './mosaik.html', './mosaic.js', './nav.js', './mosaik-motiv.png', './sw.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

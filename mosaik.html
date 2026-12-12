@@ -50,6 +50,7 @@
 </div>
 
 <script src="mosaic.js"></script>
+<script src="nav.js"></script>
 <script>
 'use strict';
 const FN_URL  = 'https://soofmsmdcmgqdkehiigc.supabase.co/functions/v1/lap';
@@ -59,6 +60,7 @@ const $ = (id) => document.getElementById(id);
 const fmt = (n) => Number(n || 0).toLocaleString('de-CH');
 if (new URLSearchParams(location.search).has('reset')) localStorage.removeItem(KEY);
 let code = localStorage.getItem(KEY), photos = [];
+try { if (!code) { const c = JSON.parse(localStorage.getItem('rz.cfg.v1') || 'null'); if (c && c.secret) code = c.secret; } } catch (e) {}
 
 async function api(payload) {
   const r = await fetch(FN_URL, { method: 'POST', headers: { 'content-type': 'application/json', 'apikey': API_KEY }, body: JSON.stringify(payload) });
@@ -99,6 +101,7 @@ $('setupForm').addEventListener('submit', async (e) => {
   try { await api({ action: 'state', secret: c }); code = c; localStorage.setItem(KEY, c); start(); }
   catch (ex) { $('setupErr').textContent = ex.status === 401 ? 'Dieser Anlass-Code ist ungültig.' : 'Keine Verbindung. Bitte Internet prüfen.'; $('setupErr').classList.remove('hidden'); }
 });
+initNav();
 if (code) start(); else $('setup').classList.remove('hidden');
 </script>
 </body>

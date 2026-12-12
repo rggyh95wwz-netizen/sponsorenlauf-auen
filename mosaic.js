@@ -184,7 +184,7 @@
       const p = list[idx];
       img.src = p.url;
       const t = new Date(p.at).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' });
-      cap.textContent = (p.device ? p.device + ' · ' : '') + t + '  ·  Foto ' + (idx + 1) + ' von ' + list.length;
+      cap.textContent = (p.klasse ? 'Klasse ' + p.klasse + ' · ' : '') + (p.device ? p.device + ' · ' : '') + t + '  ·  Foto ' + (idx + 1) + ' von ' + list.length;
       clearTimeout(timer); timer = setTimeout(close, 20000);   // schliesst sich nach 20 s von selbst
     }
     function open(p, all) { list = all && all.length ? all : [p]; box.classList.remove('hidden'); show(Math.max(0, list.findIndex((x) => x.id === p.id))); }

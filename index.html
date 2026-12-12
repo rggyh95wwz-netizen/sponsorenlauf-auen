@@ -77,6 +77,17 @@
     min-height: 48px; padding: 0 16px; border-radius: 999px; border: 2px solid rgba(255,255,255,.85);
     background: rgba(17,24,39,.55); color: #fff; font-size: 17px; font-weight: 700; cursor: pointer;
     -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  #classPick { border-radius: 28px; background: #fff; border: 3px solid var(--blue); padding: 1.6vmin 2vmin;
+    display: flex; flex-direction: column; gap: 1.2vmin; min-height: 0; }
+  .cp-head { display: flex; align-items: center; gap: 16px; }
+  .cp-head b { font-size: clamp(22px, 3.4vmin, 38px); font-weight: 800; }
+  .cp-head span { flex: 1; font-size: clamp(14px, 1.8vmin, 19px); color: var(--muted); }
+  .cp-head button { min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line); background: #fff; font-weight: 700; font-size: 16px; cursor: pointer; }
+  .cp-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); grid-auto-rows: minmax(52px, 1fr); gap: 1vmin; }
+  .cp-grid button { border: none; border-radius: 18px; background: #EFF6FF; color: var(--blue-d); font-size: clamp(22px, 3.6vmin, 40px);
+    font-weight: 800; cursor: pointer; box-shadow: 0 5px 0 #BFDBFE; }
+  .cp-grid button.last { outline: 3px solid var(--blue); }
+  .cp-grid button:active { transform: translateY(3px); }
   #prompt { border-radius: 28px; background: #374151; color: #fff; display: flex; flex-direction: column;
     align-items: center; justify-content: center; gap: 8px; }
   #prompt b { font-size: clamp(34px, 6vmin, 68px); line-height: 1; font-weight: 800; }
@@ -190,6 +201,10 @@
       <span class="t"><b>Mit Foto</b><span id="yesSub">Runde zählen + Foto</span></span>
     </button>
   </div>
+  <div id="classPick" class="hidden" role="group" aria-label="Klasse wählen">
+    <div class="cp-head"><b>Welche Klasse?</b><span id="cpSub">Tippe auf deine Klasse</span><button type="button" id="cpCancel">Abbrechen</button></div>
+    <div class="cp-grid" id="cpGrid"></div>
+  </div>
   <div id="prompt" class="hidden" role="status">
     <b>Bitte in die Kamera schauen</b><span>Das Foto kommt gleich …</span>
   </div>
@@ -248,6 +263,7 @@
       <button class="btn" id="aSaveName" type="button">Name speichern</button>
       <button class="btn" id="aSyncNow" type="button">Jetzt abgleichen</button>
       <button class="btn" id="aCamRestart" type="button">Kamera testen</button>
+      <button class="btn primary" id="aScreens" type="button">Bildschirm wechseln</button>
     </div>
     <p id="aWarn" class="err hidden"></p>
     <div class="row">
@@ -258,6 +274,7 @@
 </div>
 
 <script src="mosaic.js"></script>
+<script src="nav.js"></script>
 <script>
 'use strict';
 // ====== Konfiguration (Supabase-Projekt «sponsorenlauf-kispi») ======
@@ -350,7 +367,7 @@ async function sync() {
   try {
     const items = (await qAll()).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     for (const it of items) {
-      const payload = { action: 'lap', secret: cfg.secret, device: cfg.device,
+      const payload = { action: 'lap', secret: cfg.secret, device: cfg.device, klasse: it.klasse || null,
         id: it.id, createdAt: it.createdAt, withPhoto: !!it.blob };
       if (it.blob) payload.image = await blobToB64(it.blob);
       try {
@@ -448,7 +465,7 @@ async function loadMini() {
 function showResult(blob, time) {
   $('photoLabel').textContent = 'Letzte Runde';
   $('video').classList.add('hidden');
-  $('frameTag').textContent = 'Runde ' + $('total').textContent + ' · ' + time;
+  $('frameTag').textContent = 'Runde ' + $('total').textContent + (curKlasse ? ' · ' + curKlasse : '') + ' · ' + time;
   $('frameTag').classList.remove('hidden');
   if (blob) {
     const old = $('shot').src;
@@ -531,16 +548,49 @@ const MAX_RETAKES = 3;      // damit niemand den Posten blockiert
 let reviewBlob = null, reviewTimer = null, retakes = 0, flowId = 0;
 
 function showOnly(id) {
-  ['buttons', 'prompt', 'review', 'confirm'].forEach((x) => $(x).classList.toggle('hidden', x !== id));
+  ['buttons', 'classPick', 'prompt', 'review', 'confirm'].forEach((x) => $(x).classList.toggle('hidden', x !== id));
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Klasse: wird bei jeder Runde gewählt (falls im Menü Klassen hinterlegt sind)
+const CLASS_TIMEOUT_S = 12;          // niemand wählt? Dann Runde ohne Klasse zählen
+let curKlasse = null, lastKlasse = null, classTimer = null;
+try { lastKlasse = localStorage.getItem('rz.lastKlasse'); } catch (e) {}
+
+function pickClass() {
+  return new Promise((resolve) => {
+    const classes = (server.classes || []);
+    if (!classes.length) return resolve(null);
+    const grid = $('cpGrid'); grid.textContent = '';
+    const done = (k) => { clearInterval(classTimer); resolve(k); };
+    classes.forEach((k) => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = k;
+      if (k === lastKlasse) b.classList.add('last');
+      b.addEventListener('click', () => { beep(990); lastKlasse = k; try { localStorage.setItem('rz.lastKlasse', k); } catch (e) {} done(k); });
+      grid.appendChild(b);
+    });
+    $('cpCancel').onclick = () => done(undefined);
+    let left = CLASS_TIMEOUT_S;
+    $('cpSub').textContent = 'Tippe auf deine Klasse';
+    showOnly('classPick');
+    clearInterval(classTimer);
+    classTimer = setInterval(() => {
+      left -= 1;
+      if (left <= 3 && left > 0) $('cpSub').textContent = `Ohne Klasse in ${left} s …`;
+      if (left <= 0) done(null);
+    }, 1000);
+  });
+}
 
 async function press(withPhoto) {
   if (locked || !cfg) return;
   locked = true;
   keepAwake();
-  if (withPhoto) { retakes = 0; photoFlow(); return; }
   beep(880);
+  const k = await pickClass();
+  if (k === undefined) { locked = false; showOnly('buttons'); return; }   // abgebrochen: keine Runde
+  curKlasse = k;
+  if (withPhoto) { retakes = 0; photoFlow(); return; }
   commitLap(null, withPhoto);
 }
 
@@ -619,14 +669,15 @@ $('btnAccept').addEventListener('click', acceptPhoto);
 
 async function commitLap(blob, withPhoto) {
   const now = new Date();
-  const item = { id: crypto.randomUUID(), createdAt: now.toISOString(), blob };
+  const item = { id: crypto.randomUUID(), createdAt: now.toISOString(), blob, klasse: curKlasse };
   try { await qAdd(item); } catch (e) {}
   pending += 1;
   render();
   const time = now.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' });
   showResult(blob, time);
-  $('confirmSub').textContent = blob ? 'Foto gespeichert'
-    : (withPhoto ? 'Kamera nicht bereit – ohne Foto gezählt' : 'Ohne Foto gezählt');
+  $('confirmSub').textContent = (blob ? 'Foto gespeichert'
+    : (withPhoto ? 'Kamera nicht bereit – ohne Foto gezählt' : 'Ohne Foto gezählt'))
+    + (curKlasse ? ' · Klasse ' + curKlasse : '');
   showOnly('confirm');
   sync();
   setTimeout(() => {
@@ -642,6 +693,7 @@ $('btnYes').addEventListener('click', () => press(true));
 document.addEventListener('keydown', (e) => {
   if (!$('app').classList.contains('hidden') && $('admin').classList.contains('hidden')
       && $('pinBox').classList.contains('hidden')) {
+    if (!$('classPick').classList.contains('hidden')) return;
     if (reviewBlob) {                      // in der Foto-Vorschau: Enter = passt, Leertaste = wiederholen
       if (e.key === 'Enter' || e.key === '1') { e.preventDefault(); acceptPhoto(); }
       if (e.key === ' ' || e.key === '2') { e.preventDefault(); retakePhoto(); }
@@ -711,6 +763,8 @@ function openAdmin() {
 }
 $('aClose').addEventListener('click', () => $('admin').classList.add('hidden'));
 $('aSyncNow').addEventListener('click', () => { backoff = 3000; sync(); });
+const nav = initNav({ button: false, onClassesSaved: (st) => { server.classes = st.classes; try { localStorage.setItem(STATE_KEY, JSON.stringify(server)); } catch (e) {} } });
+$('aScreens').addEventListener('click', () => { $('admin').classList.add('hidden'); nav.open(); });
 $('aCamRestart').addEventListener('click', async () => {
   $('admin').classList.add('hidden');
   locked = true;

@@ -42,6 +42,13 @@
     text-transform: uppercase; letter-spacing: 0.08em; }
   #total { margin: 0; font-size: clamp(80px, 19vmin, 220px); font-weight: 800; line-height: 1;
     letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+  .grp { display: flex; flex-direction: column; gap: 8px; padding: 1.6vmin 2vmin; border-radius: 18px; background: #FFF7ED; }
+  .grp-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .grp-name { font-size: clamp(15px, 2vmin, 21px); font-weight: 700; color: var(--orange-d); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
+  .grp-val { font-size: clamp(15px, 2vmin, 21px); color: var(--muted); }
+  .grp-val b { font-size: clamp(28px, 4.6vmin, 52px); color: var(--orange); font-variant-numeric: tabular-nums; }
+  .grp .bar { height: 14px; background: #FED7AA; }
+  #grpFill { height: 100%; width: 0; background: var(--orange); border-radius: 12px; transition: width .4s; }
   .goalrow { display: flex; justify-content: space-between; font-size: clamp(14px, 1.8vmin, 18px); color: var(--muted); margin-bottom: 10px; }
   .goalrow b { color: var(--ink); }
   .bar { height: 24px; background: #E5E7EB; border-radius: 12px; overflow: hidden; }
@@ -177,6 +184,13 @@
       <div>
         <p class="label">Runden gelaufen – alle Posten</p>
         <p id="total">0</p>
+      </div>
+      <div class="grp hidden" id="grpBox">
+        <div class="grp-row">
+          <span class="grp-name" id="grpName">Es läuft: –</span>
+          <span class="grp-val"><b id="grpCount">0</b> Runden · <span id="grpPct">0 %</span> vom Total</span>
+        </div>
+        <div class="bar"><div id="grpFill"></div></div>
       </div>
       <div>
         <div class="goalrow"><span id="goalText">Ziel: – Runden</span><b id="pctText">0 %</b></div>
@@ -317,7 +331,7 @@ try { cfg = JSON.parse(localStorage.getItem(CFG_KEY) || 'null'); } catch (e) { c
 const STATE_KEY = 'rz.state.v1';
 let server = { name: null, goal: 1000, chf: 0, total: 0, device_total: 0, photos: 0 };
 try { const s = JSON.parse(localStorage.getItem(STATE_KEY) || 'null'); if (s) server = s; } catch (e) {}
-let pending = 0, online = false, lastSync = null, locked = false, camReady = false;
+let pending = 0, pendingK = 0, online = false, lastSync = null, locked = false, camReady = false;
 let stream = null, wakeLock = null, retryTimer = null, backoff = 3000, syncing = false;
 
 // ====== IndexedDB-Warteschlange (Runden bleiben auch offline / nach Neustart erhalten) ======
@@ -414,19 +428,26 @@ async function sync() {
         break;
       }
     }
-    if (!items.length) await refresh();
+    if (!items.length || (stationKlasse && server.klasse !== stationKlasse)) await refresh();
   } catch (e) {
     setOnline(false);
     scheduleRetry();
   } finally {
     syncing = false;
-    pending = await qCount();
+    await countPending();
     render();
   }
 }
+async function countPending() {
+  try {
+    const all = await qAll();
+    pending = all.length;
+    pendingK = stationKlasse ? all.filter((x) => x.klasse === stationKlasse).length : 0;
+  } catch (e) {}
+}
 async function refresh() {
   try {
-    const j = await api({ action: 'state', secret: cfg.secret, device: cfg.device });
+    const j = await api({ action: 'state', secret: cfg.secret, device: cfg.device, klasse: stationKlasse });
     applyState(j.state);
   } catch (e) {
     setOnline(false);
@@ -447,6 +468,17 @@ function render() {
   $('amount').textContent = 'CHF ' + fmt(Math.round(total * chf));
   $('chfText').textContent = `gesammelt fürs Kispi (CHF ${fmt(chf)} pro Runde)`;
   const dev = (server.device_total || 0) + pending;
+  // Anteil der Gruppe, die gerade läuft
+  $('grpBox').classList.toggle('hidden', !stationKlasse);
+  if (stationKlasse) {
+    $('grpName').textContent = 'Es läuft: ' + stationKlasse;
+    const known = server.klasse === stationKlasse;
+    const g = known ? (server.klasse_total || 0) + pendingK : null;
+    $('grpCount').textContent = g === null ? '…' : fmt(g);
+    const share = g === null || !total ? 0 : Math.round(g / total * 100);
+    $('grpPct').textContent = g === null ? '– %' : share + ' %';
+    $('grpFill').style.width = share + '%';
+  }
   $('subline').textContent = cfg ? cfg.device : '';
   $('whoText').textContent = stationKlasse ? 'Es läuft: ' + stationKlasse : 'Wer läuft?';
   $('devLine').textContent = `Dieser Posten: ${fmt(dev)} Runden`;
@@ -623,6 +655,7 @@ function setStationClass(k) {
     try { localStorage.setItem('rz.lastKlasse', k); localStorage.setItem('rz.recentKlassen', JSON.stringify(r)); } catch (e) {}
   }
   $('klassBox').classList.add('hidden');
+  countPending().then(() => { render(); refresh(); });
   render();
 }
 $('koForm').addEventListener('submit', (e) => { e.preventDefault(); setStationClass($('koInput').value); });
@@ -717,6 +750,7 @@ async function commitLap(blob, withPhoto) {
   const item = { id: crypto.randomUUID(), createdAt: now.toISOString(), blob, klasse: curKlasse };
   try { await qAdd(item); } catch (e) {}
   pending += 1;
+  if (curKlasse && curKlasse === stationKlasse) pendingK += 1;
   render();
   const time = now.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' });
   showResult(blob, time);
@@ -847,7 +881,7 @@ function warn(t) { $('aWarn').textContent = t; $('aWarn').classList.remove('hidd
 async function start() {
   $('setup').classList.add('hidden');
   $('app').classList.remove('hidden');
-  pending = await qCount().catch(() => 0);
+  await countPending();
   render();
   showLive();
   askStationClass(true);

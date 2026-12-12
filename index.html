@@ -77,9 +77,14 @@
     min-height: 48px; padding: 0 16px; border-radius: 999px; border: 2px solid rgba(255,255,255,.85);
     background: rgba(17,24,39,.55); color: #fff; font-size: 17px; font-weight: 700; cursor: pointer;
     -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
-  #klassBox .panel { width: min(760px, 100%); }
-  #klassBox .cp-grid { grid-auto-rows: 84px; }
-  #koNone { align-self: flex-start; }
+  #klassBox .panel { width: min(680px, 100%); }
+  #koInput { font-size: 28px !important; font-weight: 700; }
+  .ko-sugg { display: flex; flex-wrap: wrap; gap: 8px; }
+  .ko-sugg button { min-height: 48px; padding: 0 18px; border-radius: 999px; border: 2px solid #BFDBFE; background: #EFF6FF;
+    color: var(--blue-d); font-size: 20px; font-weight: 800; cursor: pointer; }
+  .ko-sugg button.last { border-color: var(--blue); }
+  #whoBtn { cursor: pointer; font: inherit; font-size: 15px; font-weight: 700; color: var(--ink); min-height: 48px; max-width: 34vw; }
+  #whoBtn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #menuBtn { cursor: pointer; font: inherit; font-size: 15px; font-weight: 700; color: var(--ink); min-height: 48px; }
   .cp-head { display: flex; align-items: center; gap: 16px; }
   .cp-head b { font-size: clamp(22px, 3.4vmin, 38px); font-weight: 800; }
@@ -154,6 +159,10 @@
     </div>
     <div class="head-right">
       <div id="netChip" class="chip"><span class="dot"></span><span id="netText">Verbinde …</span></div>
+      <button id="whoBtn" class="chip" type="button" aria-label="Wer läuft? Ändern">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+        <span id="whoText">Wer läuft?</span>
+      </button>
       <button id="menuBtn" class="chip" type="button" aria-label="Menü öffnen (Admin-Code nötig)">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>Menü
       </button>
@@ -239,12 +248,16 @@
 
 <!-- ================= Klasse dieses Postens ================= -->
 <div id="klassBox" class="overlay hidden">
-  <div class="panel">
-    <h2>Welche Klasse läuft an diesem Posten?</h2>
-    <p id="koSub">Alle Runden werden dieser Klasse zugeordnet. Wechseln: Zahnrad → PIN → «Klasse wechseln».</p>
-    <div class="cp-grid" id="koGrid"></div>
-    <button class="btn" id="koNone" type="button">Ohne Klasse zählen</button>
-  </div>
+  <form class="panel" id="koForm" autocomplete="off">
+    <h2>Wer läuft?</h2>
+    <p id="koSub">Klasse oder Gruppe eintippen, z. B. «2a» oder «Klasse Huber». Alle Runden werden dem zugeordnet.</p>
+    <input id="koInput" maxlength="30" placeholder="z. B. 2a" autocapitalize="off" spellcheck="false">
+    <div class="ko-sugg" id="koSugg"></div>
+    <div class="row">
+      <button class="btn" id="koNone" type="button">Ohne Angabe</button>
+      <button class="btn primary" type="submit">Los geht's</button>
+    </div>
+  </form>
 </div>
 
 <!-- ================= PIN ================= -->
@@ -357,7 +370,7 @@ function applyState(s) {
   server = s;
   try { localStorage.setItem(STATE_KEY, JSON.stringify(s)); } catch (e) {}
   lastSync = new Date();
-  if (!klassAsked && cfg && (s.classes || []).length && !$('app').classList.contains('hidden')) askStationClass();
+
   setOnline(true);
   render();
 }
@@ -434,7 +447,8 @@ function render() {
   $('amount').textContent = 'CHF ' + fmt(Math.round(total * chf));
   $('chfText').textContent = `gesammelt fürs Kispi (CHF ${fmt(chf)} pro Runde)`;
   const dev = (server.device_total || 0) + pending;
-  $('subline').textContent = cfg ? cfg.device + (stationKlasse ? ' · Klasse ' + stationKlasse : '') : '';
+  $('subline').textContent = cfg ? cfg.device : '';
+  $('whoText').textContent = stationKlasse ? 'Es läuft: ' + stationKlasse : 'Wer läuft?';
   $('devLine').textContent = `Dieser Posten: ${fmt(dev)} Runden`;
   setOnline(online);
   $('aPending').textContent = String(pending);
@@ -570,35 +584,50 @@ const CLASS_AUTO_S = 45;             // niemand wählt? Dann zuletzt gewählte K
 let curKlasse = null, stationKlasse = null, lastKlasse = null, klassAsked = false, klassTimer = null;
 try { lastKlasse = localStorage.getItem('rz.lastKlasse'); } catch (e) {}
 
-function askStationClass() {
-  const classes = server.classes || [];
-  if (!classes.length) { stationKlasse = null; render(); return; }
+function recentClasses() {
+  try { return JSON.parse(localStorage.getItem('rz.recentKlassen') || '[]'); } catch (e) { return []; }
+}
+function askStationClass(auto) {
   klassAsked = true;
-  const grid = $('koGrid'); grid.textContent = '';
-  classes.forEach((k) => {
+  const sugg = $('koSugg'); sugg.textContent = '';
+  const list = [...new Set([...(server.classes || []), ...recentClasses()])].slice(0, 16);
+  list.forEach((k) => {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = k;
     if (k === lastKlasse) b.classList.add('last');
     b.addEventListener('click', () => setStationClass(k));
-    grid.appendChild(b);
+    sugg.appendChild(b);
   });
-  const fallback = classes.includes(lastKlasse) ? lastKlasse : null;
-  let left = CLASS_AUTO_S;
-  const sub = () => $('koSub').textContent = fallback
-    ? `Alle Runden werden dieser Klasse zugeordnet. Ohne Auswahl gilt in ${left} s wieder «${fallback}».`
-    : 'Alle Runden werden dieser Klasse zugeordnet. Wechseln: Zahnrad → PIN → «Klasse wechseln».';
-  sub();
+  $('koInput').value = stationKlasse || '';
+  const fallback = lastKlasse;
   clearInterval(klassTimer);
-  klassTimer = setInterval(() => { left -= 1; sub(); if (left <= 0) setStationClass(fallback); }, 1000);
+  if (auto && fallback) {
+    // nach einem Neustart: ohne Eingabe gilt nach 45 s wieder die letzte Angabe
+    let left = CLASS_AUTO_S;
+    const sub = () => $('koSub').textContent = `Ohne Eingabe gilt in ${left} s wieder «${fallback}».`;
+    sub();
+    klassTimer = setInterval(() => { left -= 1; sub(); if (left <= 0) setStationClass(fallback); }, 1000);
+    $('koInput').addEventListener('input', () => clearInterval(klassTimer), { once: true });
+  } else {
+    $('koSub').textContent = 'Klasse oder Gruppe eintippen, z. B. «2a» oder «Klasse Huber». Alle Runden werden dem zugeordnet.';
+  }
   $('klassBox').classList.remove('hidden');
+  setTimeout(() => $('koInput').focus(), 50);
 }
 function setStationClass(k) {
   clearInterval(klassTimer);
+  k = (k || '').trim().slice(0, 30) || null;
   stationKlasse = k;
-  if (k) { lastKlasse = k; try { localStorage.setItem('rz.lastKlasse', k); } catch (e) {} }
+  if (k) {
+    lastKlasse = k;
+    const r = [k, ...recentClasses().filter((x) => x !== k)].slice(0, 8);
+    try { localStorage.setItem('rz.lastKlasse', k); localStorage.setItem('rz.recentKlassen', JSON.stringify(r)); } catch (e) {}
+  }
   $('klassBox').classList.add('hidden');
   render();
 }
+$('koForm').addEventListener('submit', (e) => { e.preventDefault(); setStationClass($('koInput').value); });
 $('koNone').addEventListener('click', () => setStationClass(null));
+$('whoBtn').addEventListener('click', () => { if (!locked) askStationClass(false); });
 
 async function press(withPhoto) {
   if (locked || !cfg || !$('klassBox').classList.contains('hidden')) return;
@@ -693,7 +722,7 @@ async function commitLap(blob, withPhoto) {
   showResult(blob, time);
   $('confirmSub').textContent = (blob ? 'Foto gespeichert'
     : (withPhoto ? 'Kamera nicht bereit – ohne Foto gezählt' : 'Ohne Foto gezählt'))
-    + (curKlasse ? ' · Klasse ' + curKlasse : '');
+    + (curKlasse ? ' · ' + curKlasse : '');
   showOnly('confirm');
   sync();
   setTimeout(() => {
@@ -782,10 +811,10 @@ $('aSyncNow').addEventListener('click', () => { backoff = 3000; sync(); });
 const nav = initNav({ button: false, onClassesSaved: (st) => {
   server.classes = st.classes;
   try { localStorage.setItem(STATE_KEY, JSON.stringify(server)); } catch (e) {}
-  if (stationKlasse && !st.classes.includes(stationKlasse)) { nav.close(); askStationClass(); }
+
 } });
 $('menuBtn').addEventListener('click', () => nav.open());
-$('aKlasse').addEventListener('click', () => { $('admin').classList.add('hidden'); askStationClass(); });
+$('aKlasse').addEventListener('click', () => { $('admin').classList.add('hidden'); askStationClass(false); });
 $('aScreens').addEventListener('click', () => { $('admin').classList.add('hidden'); nav.open(); });
 $('aCamRestart').addEventListener('click', async () => {
   $('admin').classList.add('hidden');
@@ -821,7 +850,7 @@ async function start() {
   pending = await qCount().catch(() => 0);
   render();
   showLive();
-  if ((server.classes || []).length) askStationClass();
+  askStationClass(true);
   loadMini();
   setInterval(loadMini, 30000);
   keepAwake();

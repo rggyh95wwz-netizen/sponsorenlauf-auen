@@ -72,11 +72,11 @@
       <div id="nvMenu" class="nv-hidden" style="display:flex;flex-direction:column;gap:14px">
         <h2>Bildschirm wählen</h2>
         <div class="nv-list" id="nvList"></div>
-        <label>Klassen (mit Komma getrennt)<textarea id="nvClasses" rows="2" placeholder="1a, 1b, 2a, 2b"></textarea></label>
+        <label>Vorschläge für «Wer läuft?» (Klassen, mit Komma getrennt)<textarea id="nvClasses" rows="2" placeholder="1a, 1b, 2a, 2b"></textarea></label>
         <p id="nvMsg" class="nv-hidden"></p>
         <div class="nv-row">
           <button type="button" class="nv-b" id="nvLogout">Admin abmelden</button>
-          <button type="button" class="nv-b" id="nvSave">Klassen speichern</button>
+          <button type="button" class="nv-b" id="nvSave">Vorschläge speichern</button>
           <button type="button" class="nv-b pri" data-close>Schliessen</button>
         </div>
       </div>
